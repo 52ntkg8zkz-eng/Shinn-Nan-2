@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<script>
+/* ============ 設定區 ============ */
+const COMPANY = "信男國際貿易有限公司";
+const BOARD = "shinnan-board-w4p9";   // 看板代號：英文名稱＋4碼隨機字，用來分開每個人的資料
+const APP_VERSION = "1";
+const METRICS = [
+  { id: "m1", name: "距預計下單日 60 天內仍未下單的主要客戶", unit: "家", target: 0, red: 2, better: "low" },
+  { id: "m2", name: "交期有風險的訂單", unit: "筆", target: 0, red: 3, better: "low" },
+  { id: "m3", name: "已過付款日仍未付清的訂單", unit: "筆", target: 0, red: 0, better: "low" }
+];
+/* ============ 設定區結束 ============ */
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>信男國際貿易有限公司 經營看板</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0b2a5b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="經營看板">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;background:#eef1f6;color:#14213d;font-size:18px;padding-bottom:84px}
+header{background:#0b2a5b;color:#fff;padding:14px 16px 10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+header h1{margin:0;font-size:20px;line-height:1.3}
+header .meta{font-size:14px;opacity:.85;margin-top:4px}
+#qrBtn{background:#fff;color:#0b2a5b;border:0;border-radius:10px;font-size:18px;font-weight:700;padding:10px 16px;min-width:64px}
+#modebar{padding:10px 16px;font-size:16px;line-height:1.5;font-weight:600}
+.mode-local{background:#fff3cd;color:#664d03}
+.mode-web{background:#d6e9ff;color:#0a3a75}
+.mode-cloud{background:#d1f2dc;color:#0b5129}
+main{padding:14px}
+.summary{font-size:22px;font-weight:800;margin:4px 0 14px}
+.card{background:#fff;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px #0001;border-left:10px solid #999}
+.card.red{border-color:#d62828}.card.yellow{border-color:#f4b400}.card.green{border-color:#1f9d4d}
+.card .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.card .name{font-size:18px;font-weight:700;line-height:1.35}
+.lamp{flex:none;display:flex;flex-direction:column;align-items:center;font-size:14px;font-weight:700}
+.lamp i{display:block;width:44px;height:44px;border-radius:50%;margin-bottom:2px}
+.red .lamp i{background:#d62828}.yellow .lamp i{background:#f4b400}.green .lamp i{background:#1f9d4d}
+.val{font-size:56px;font-weight:800;line-height:1.1;margin:6px 0 2px}
+.val small{font-size:22px;font-weight:600;margin-left:6px}
+.who{font-size:15px;color:#555;margin:2px 0}
+.who.sample{color:#8a5a00}
+.info{font-size:15px;color:#333;margin:2px 0}
+.up{color:#d62828}.down{color:#1f9d4d}
+svg.spark{width:100%;height:84px;margin-top:6px;background:#f6f8fc;border-radius:8px}
+.legend{font-size:12px;color:#666}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ccd;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:14px 0;font-size:18px;font-weight:700;color:#667}
+nav button.on{color:#0b2a5b;border-top:4px solid #0b2a5b;padding-top:10px}
+label{display:block;font-weight:700;margin:14px 0 6px}
+select,input[type=text],input[type=number]{width:100%;font-size:20px;padding:12px;border:2px solid #b8c2d6;border-radius:10px;background:#fff}
+#sendBtn{width:100%;margin-top:18px;font-size:22px;font-weight:800;padding:14px;border:0;border-radius:12px;background:#0b2a5b;color:#fff}
+.note{font-size:15px;color:#444;margin-top:10px;line-height:1.5}
+#msg{margin-top:10px;font-weight:700;font-size:16px}
+#qrBox{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
+#qrBox .panel{background:#fff;border-radius:16px;padding:16px;width:100%;max-width:380px;text-align:center}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{flex:1;padding:10px;font-size:16px;font-weight:700;border:2px solid #0b2a5b;background:#fff;color:#0b2a5b;border-radius:10px}
+.tabs button.on{background:#0b2a5b;color:#fff}
+#qrImg svg{width:220px;height:220px}
+#qrUrl{font-size:13px;word-break:break-all;color:#333;margin:8px 0}
+#qrTip{font-size:15px;font-weight:600;line-height:1.5}
+#closeQr{margin-top:12px;padding:10px 24px;font-size:16px;border:0;border-radius:10px;background:#ddd}
+#banner{position:fixed;top:0;left:0;right:0;background:#d62828;color:#fff;text-align:center;font-weight:800;padding:14px;z-index:20;display:none}
+</style>
+</head>
+<body>
+<div id="banner">有新版，3 秒後自動更新</div>
+<header>
+  <div>
+    <h1><span id="co"></span> 經營看板</h1>
+    <div class="meta" id="meta"></div>
+  </div>
+  <button id="qrBtn" type="button">QR</button>
+</header>
+<div id="modebar"></div>
+
+<main>
+  <section id="viewBoard">
+    <div class="summary" id="summary"></div>
+    <div id="cards"></div>
+  </section>
+  <section id="viewInput" style="display:none">
+    <label for="mSel">選擇數字</label>
+    <select id="mSel"></select>
+    <label for="mVal">今天的數值</label>
+    <input id="mVal" type="number" inputmode="decimal" step="any" min="0" placeholder="例如 2">
+    <label for="mWho">你的名字</label>
+    <input id="mWho" type="text" placeholder="例如 小明">
+    <button id="sendBtn" type="button">送出</button>
+    <div class="note" id="saveNote"></div>
+    <div id="msg"></div>
+  </section>
+</main>
+
+<nav>
+  <button id="tabBoard" type="button">看板</button>
+  <button id="tabInput" type="button">回報數字</button>
+</nav>
+
+<div id="qrBox">
+  <div class="panel">
+    <div class="tabs">
+      <button id="qrT1" type="button">看板本身</button>
+      <button id="qrT2" type="button">回報數字</button>
+    </div>
+    <div id="qrImg"></div>
+    <div id="qrUrl"></div>
+    <div id="qrTip"></div>
+    <button id="closeQr" type="button">關閉</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { mode: "local", cfg: null, records: [], err: "", updated: null, view: "board", qrTab: 1 };
+  var cfgText0 = "";
+  var SUPPORTS_HTTP = /^https?:$/.test(location.protocol);
+  var IS_FILE = location.protocol === "file:";
+
+  /* ---------- 儲存（localStorage 不能用就改記憶體） ---------- */
+  var mem = {};
+  function sGet(k) { try { var v = localStorage.getItem(k); return v; } catch (e) { return mem[k] === undefined ? null : mem[k]; } }
+  function sSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { mem[k] = v; } }
+  var KEY = "board:" + BOARD;
+  function localRecords() { try { return JSON.parse(sGet(KEY) || "[]"); } catch (e) { return []; } }
+
+  /* ---------- 日期與範例數字 ---------- */
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function dayStr(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function daysAgo(n) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return dayStr(d); }
+  function dayNum(s) { var p = s.split("-"); return Math.floor(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
+  function sample(mi, day) {
+    var m = METRICS[mi];
+    var f = 0.35 + 0.45 * Math.sin(dayNum(day) * 1.7 + mi * 2.1);
+    var v = m.target - (m.target - m.red) * f;
+    v = Math.round(v * 10) / 10;
+    return Math.max(0, v);   // 件數、家數不會是負的
+  }
+  function light(m, v) {
+    if (m.better === "high") return v >= m.target ? "green" : (v < m.red ? "red" : "yellow");
+    return v <= m.target ? "green" : (v > m.red ? "red" : "yellow");
+  }
+  var LNAME = { red: "紅燈", yellow: "黃燈", green: "綠燈" };
+  function hhmm(iso) { var d = new Date(iso); return isNaN(d) ? "" : pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function fmt(v) { return String(Math.round(v * 10) / 10); }
+
+  /* ---------- 組出每個數字最近 14 天 ---------- */
+  function buildSeries(mi) {
+    var m = METRICS[mi], last = {};
+    state.records.forEach(function (r) { if (r.metric === m.id) last[r.day] = r; });   // 後面的覆蓋前面（依 created_at）
+    var out = [];
+    for (var i = 13; i >= 0; i--) {
+      var day = daysAgo(i), r = last[day];
+      out.push(r ? { day: day, v: Number(r.value), rep: r } : { day: day, v: sample(mi, day), rep: null });
+    }
+    return out;
+  }
+
+  function spark(m, s) {
+    var W = 300, H = 84, px = 8, py = 10;
+    var vals = s.map(function (x) { return x.v; }).concat([m.target, m.red]);
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    if (hi === lo) { hi += 1; lo -= 1; }
+    var X = function (i) { return px + i * (W - 2 * px) / 13; };
+    var Y = function (v) { return H - py - (v - lo) / (hi - lo) * (H - 2 * py); };
+    var pts = s.map(function (x, i) { return X(i).toFixed(1) + "," + Y(x.v).toFixed(1); }).join(" ");
+    var lastS = s[s.length - 1], c = { red: "#d62828", yellow: "#f4b400", green: "#1f9d4d" }[light(m, lastS.v)];
+    return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+      '<line x1="0" x2="' + W + '" y1="' + Y(m.target) + '" y2="' + Y(m.target) + '" stroke="#1f9d4d" stroke-width="2" stroke-dasharray="6 4"/>' +
+      '<line x1="0" x2="' + W + '" y1="' + Y(m.red) + '" y2="' + Y(m.red) + '" stroke="#d62828" stroke-width="2" stroke-dasharray="2 4"/>' +
+      '<polyline points="' + pts + '" fill="none" stroke="#0b2a5b" stroke-width="2.5" stroke-linejoin="round"/>' +
+      '<circle cx="' + X(13) + '" cy="' + Y(lastS.v) + '" r="5" fill="' + c + '" stroke="#fff" stroke-width="1.5"/></svg>' +
+      '<div class="legend">近 14 天｜綠虛線＝目標　紅虛線＝紅燈線</div>';
+  }
+
+  /* ---------- 畫面 ---------- */
+  var MODE = {
+    local: { cls: "mode-local", text: "💻 本機檔案：只在這台電腦。別人、你的手機都打不開。", tip: "這是你電腦裡的檔案位置，手機掃了打不開。要放上網才行。", save: "數字會存在這支手機（還沒接雲端）。" },
+    web: { cls: "mode-web", text: "🌐 已放上網：大家都打得開；但回報的數字只存在『那一支手機』，別人看不到。", tip: "大家都打得開；但現在回報的數字只存在對方的手機，你的看板看不到。", save: "數字會存在這支手機（還沒接雲端）。" },
+    cloud: { cls: "mode-cloud", text: "🔄 已接雲端資料庫：大家的回報都存進同一個資料庫，10 秒內同步。", tip: "回報會存進雲端資料庫，你的看板 10 秒內更新。", save: "數字會存進雲端資料庫，大家的看板 10 秒內都看得到。" }
+  };
+
+  function renderHead() {
+    $("co").textContent = COMPANY;
+    var t = state.updated ? pad(state.updated.getHours()) + ":" + pad(state.updated.getMinutes()) + ":" + pad(state.updated.getSeconds()) : "--:--:--";
+    $("meta").textContent = "更新 " + t + "｜第 " + APP_VERSION + " 版";
+    var md = MODE[state.mode];
+    var bar = $("modebar");
+    bar.className = md.cls;
+    bar.textContent = md.text + (state.err ? "　⚠️ " + state.err : "");
+    $("saveNote").textContent = md.save;
+  }
+
+  function renderBoard() {
+    var reds = 0, html = "", today = daysAgo(0);
+    METRICS.forEach(function (m, mi) {
+      var s = buildSeries(mi), t = s[13], y = s[12], lt = light(m, t.v);
+      if (lt === "red") reds++;
+      var who = t.rep
+        ? '<div class="who">' + esc(t.rep.reporter) + " " + hhmm(t.rep.created_at) + " 回報</div>"
+        : '<div class="who sample">今天還沒有人回報（顯示範例數字）</div>';
+      var diff = Math.round((t.v - y.v) * 10) / 10, dtxt, dcls = "";
+      if (diff === 0) dtxt = "持平";
+      else {
+        var bad = (m.better === "low") ? diff > 0 : diff < 0;
+        dcls = bad ? "up" : "down";
+        dtxt = (diff > 0 ? "增加 " : "減少 ") + fmt(Math.abs(diff)) + " " + m.unit;
+      }
+      var redTxt = m.better === "low" ? "超過 " + m.red + " " + m.unit + "紅燈" : "低於 " + m.red + " " + m.unit + "紅燈";
+      html += '<div class="card ' + lt + '" data-id="' + m.id + '">' +
+        '<div class="top"><div class="name">' + esc(m.name) + '</div><div class="lamp"><i></i>' + LNAME[lt] + '</div></div>' +
+        '<div class="val">' + fmt(t.v) + '<small>' + esc(m.unit) + '</small></div>' + who +
+        '<div class="info">目標 ' + m.target + ' ' + m.unit + "｜" + redTxt + '</div>' +
+        '<div class="info">比昨天：<b class="' + dcls + '">' + dtxt + '</b>（昨天 ' + fmt(y.v) + '）</div>' +
+        spark(m, s) + '</div>';
+    });
+    $("cards").innerHTML = html;
+    $("summary").textContent = reds === 0 ? "今天沒有紅燈 🎉" : "今天有 " + reds + " 個紅燈";
+  }
+
+  function setView(v) {
+    state.view = v;
+    $("viewBoard").style.display = v === "board" ? "" : "none";
+    $("viewInput").style.display = v === "input" ? "" : "none";
+    $("tabBoard").className = v === "board" ? "on" : "";
+    $("tabInput").className = v === "input" ? "on" : "";
+    try { history.replaceState(null, "", v === "input" ? "?view=input" : location.pathname); } catch (e) {}
+  }
+
+  /* ---------- 讀資料 ---------- */
+  function sbHeaders(extra) {
+    var h = { "apikey": state.cfg.supabaseKey, "Content-Type": "application/json" };
+    for (var k in extra) h[k] = extra[k];
+    return h;
+  }
+  function sbBase() { return String(state.cfg.supabaseUrl).replace(/\/+$/, "") + "/rest/v1/"; }
+
+  function load() {
+    if (state.mode === "cloud") {
+      var url = sbBase() + "readings?select=metric,value,reporter,day,created_at&board=eq." + encodeURIComponent(BOARD) +
+        "&day=gte." + daysAgo(13) + "&order=created_at";
+      return fetch(url, { headers: sbHeaders({}) }).then(function (r) {
+        if (!r.ok) throw new Error("讀取失敗（" + r.status + "）");
+        return r.json();
+      }).then(function (rows) {
+        state.records = rows; state.err = ""; state.updated = new Date();
+      }).catch(function (e) {
+        state.err = e && e.message && /^讀取失敗/.test(e.message) ? e.message : "讀取失敗（連不上資料庫）";
+      }).then(refresh);
+    }
+    state.records = localRecords(); state.err = ""; state.updated = new Date();
+    refresh();
+    return Promise.resolve();
+  }
+  function refresh() { renderHead(); renderBoard(); }
+
+  /* ---------- 送出 ---------- */
+  function send() {
+    var msg = $("msg"), mid = $("mSel").value, val = parseFloat($("mVal").value), who = $("mWho").value.trim();
+    msg.style.color = "#b00020";
+    if (isNaN(val) || val < 0) { msg.textContent = "請輸入今天的數值（0 或以上的數字）。"; return; }
+    if (!who) { msg.textContent = "請填你的名字。"; return; }
+    sSet("reporter", who);
+    var rec = { board: BOARD, metric: mid, value: val, reporter: who, day: daysAgo(0) };
+    if (state.mode === "cloud") {
+      $("sendBtn").disabled = true;
+      fetch(sbBase() + "readings", { method: "POST", headers: sbHeaders({ "Prefer": "return=minimal" }), body: JSON.stringify(rec) })
+        .then(function (r) {
+          if (!r.ok) throw new Error("status " + r.status);
+          msg.style.color = "#0b5129"; msg.textContent = "已送出，存進雲端資料庫。"; $("mVal").value = ""; return load();
+        }).catch(function (e) { msg.textContent = "送出失敗：" + e.message; })
+        .then(function () { $("sendBtn").disabled = false; });
+    } else {
+      var all = localRecords();
+      rec.created_at = new Date().toISOString();
+      all.push(rec);
+      sSet(KEY, JSON.stringify(all));
+      msg.style.color = "#0b5129"; msg.textContent = "已存在這支手機（還沒接雲端）"; $("mVal").value = "";
+      load();
+    }
+  }
+
+  /* ---------- QR ---------- */
+  function baseUrl() { return location.href.split("#")[0].split("?")[0]; }
+  function renderQr() {
+    var box = $("qrImg"), url = state.qrTab === 1 ? baseUrl() : baseUrl() + "?view=input";
+    $("qrT1").className = state.qrTab === 1 ? "on" : "";
+    $("qrT2").className = state.qrTab === 2 ? "on" : "";
+    if (!(SUPPORTS_HTTP || IS_FILE)) {
+      box.innerHTML = ""; $("qrUrl").textContent = "";
+      $("qrTip").textContent = "請用電腦的瀏覽器打開 index.html 再按 QR";
+      return;
+    }
+    try {
+      var q = qrcode(0, "M"); q.addData(url); q.make();
+      var n = q.getModuleCount(), p = "";
+      for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) p += "M" + c + " " + r + "h1v1h-1z";
+      box.innerHTML = '<svg viewBox="-2 -2 ' + (n + 4) + " " + (n + 4) + '" shape-rendering="crispEdges"><rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path d="' + p + '" fill="#000"/></svg>';
+    } catch (e) { box.textContent = "QR 元件載入失敗（需要網路）"; }
+    $("qrUrl").textContent = url;
+    $("qrTip").textContent = MODE[state.mode].tip;
+  }
+
+  /* ---------- 自動換新版 ---------- */
+  var updating = false;
+  function checkUpdate() {
+    if (state.mode === "local" || updating) return;
+    Promise.all([
+      fetch("index.html?vcheck=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).catch(function () { return ""; }),
+      fetch("config.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).catch(function () { return ""; })
+    ]).then(function (a) {
+      var m = /APP_VERSION\s*=\s*"([^"]*)"/.exec(a[0]);
+      var newV = m ? m[1] : APP_VERSION;
+      var cfgChanged = a[1].trim() !== cfgText0.trim();
+      if (newV !== APP_VERSION || cfgChanged) {
+        updating = true;
+        $("banner").style.display = "block";
+        setTimeout(function () {
+          var tag = newV !== APP_VERSION ? newV : Date.now().toString(36);
+          location.href = baseUrl() + "?v=" + encodeURIComponent(tag) + (state.view === "input" ? "&view=input" : "");
+        }, 3000);
+      }
+    });
+  }
+
+  /* ---------- iOS 主畫面圖示 ---------- */
+  function touchIcon() {
+    try {
+      var c = document.createElement("canvas"); c.width = c.height = 180;
+      var g = c.getContext("2d");
+      g.fillStyle = "#0b2a5b"; g.fillRect(0, 0, 180, 180);
+      g.fillStyle = "#fff"; g.font = "bold 110px 'Microsoft JhengHei','Noto Sans TC',sans-serif";
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(COMPANY.charAt(0), 90, 96);
+      var l = document.createElement("link"); l.rel = "apple-touch-icon"; l.href = c.toDataURL("image/png");
+      document.head.appendChild(l);
+    } catch (e) {}
+  }
+
+  /* ---------- 啟動 ---------- */
+  function start() {
+    $("mSel").innerHTML = METRICS.map(function (m) { return '<option value="' + m.id + '">' + esc(m.name) + "（" + m.unit + "）</option>"; }).join("");
+    var nm = sGet("reporter"); if (nm) $("mWho").value = nm;
+    $("tabBoard").onclick = function () { setView("board"); };
+    $("tabInput").onclick = function () { setView("input"); };
+    $("sendBtn").onclick = send;
+    $("qrBtn").onclick = function () { state.qrTab = 1; renderQr(); $("qrBox").style.display = "flex"; };
+    $("closeQr").onclick = function () { $("qrBox").style.display = "none"; };
+    $("qrT1").onclick = function () { state.qrTab = 1; renderQr(); };
+    $("qrT2").onclick = function () { state.qrTab = 2; renderQr(); };
+    touchIcon();
+
+    var q = ""; try { q = new URLSearchParams(location.search).get("view"); } catch (e) {}
+    var p = SUPPORTS_HTTP ? fetch("config.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw 0;
+      return r.text();
+    }).then(function (txt) {
+      var c = JSON.parse(txt);
+      if (c && c.supabaseUrl && c.supabaseKey) { state.cfg = c; state.mode = "cloud"; cfgText0 = txt; }
+      else state.mode = "web";
+    }).catch(function () { state.mode = "web"; }) : Promise.resolve(state.mode = "local");
+
+    p.then(function () {
+      setView(q === "input" ? "input" : "board");
+      renderHead();
+      return load();
+    }).then(function () {
+      setInterval(load, 10000);
+      if (state.mode !== "local") setInterval(checkUpdate, 30000);
+    });
+  }
+  start();
+})();
+</script>
+</body>
+</html>
