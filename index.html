@@ -3,383 +3,1026 @@
 <head>
 <meta charset="utf-8">
 <script>
-/* ============ 設定區 ============ */
-const COMPANY = "信男國際貿易有限公司";
-const BOARD = "shinnan-board-w4p9";   // 看板代號：英文名稱＋4碼隨機字，用來分開每個人的資料
-const APP_VERSION = "1";
-const METRICS = [
-  { id: "m1", name: "距預計下單日 60 天內仍未下單的主要客戶", unit: "家", target: 0, red: 2, better: "low" },
-  { id: "m2", name: "交期有風險的訂單", unit: "筆", target: 0, red: 3, better: "low" },
-  { id: "m3", name: "已過付款日仍未付清的訂單", unit: "筆", target: 0, red: 0, better: "low" }
-];
-/* ============ 設定區結束 ============ */
+/* ============ 自動換新版（獨立一段，放在最前面；其他程式出錯它也會跑） ============ */
+const APP_VERSION = "2";
+(function () {
+  try {
+    if (!/^https?:$/.test(location.protocol)) return;   // 本機檔案不檢查
+    var cfg0 = null, busy = false;
+    function base() { return location.href.split("#")[0].split("?")[0]; }
+    function getCfg() {
+      return fetch("config.json?t=" + Date.now(), { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.text() : ""; }).catch(function () { return ""; });
+    }
+    getCfg().then(function (t) { cfg0 = t; });
+    setInterval(function () {
+      if (busy || cfg0 === null) return;
+      Promise.all([
+        fetch("index.html?vcheck=" + Date.now(), { cache: "no-store" })
+          .then(function (r) { return r.ok ? r.text() : ""; }).catch(function () { return ""; }),
+        getCfg()
+      ]).then(function (a) {
+        var m = /APP_VERSION\s*=\s*"([^"]*)"/.exec(a[0]);
+        var newV = m ? m[1] : APP_VERSION;
+        var cfgChanged = a[1].trim() !== cfg0.trim();
+        if (newV !== APP_VERSION || cfgChanged) {
+          busy = true;
+          var b = document.createElement("div");
+          b.textContent = "有新版，3 秒後自動更新";
+          b.style.cssText = "position:fixed;top:0;left:0;right:0;background:#d62828;color:#fff;text-align:center;font-weight:800;font-size:18px;padding:16px;z-index:99999";
+          (document.body || document.documentElement).appendChild(b);
+          setTimeout(function () {
+            var tag = newV !== APP_VERSION ? newV : Date.now().toString(36);
+            location.href = base() + "?v=" + encodeURIComponent(tag);
+          }, 3000);
+        }
+      });
+    }, 30000);
+  } catch (e) {}
+})();
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>信男國際貿易有限公司 經營看板</title>
+<title>飲料工廠大賽</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#0b2a5b">
+<meta name="theme-color" content="#ff6b35">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="經營看板">
+<meta name="apple-mobile-web-app-title" content="飲料工廠大賽">
 <style>
-*{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;background:#eef1f6;color:#14213d;font-size:18px;padding-bottom:84px}
-header{background:#0b2a5b;color:#fff;padding:14px 16px 10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-header h1{margin:0;font-size:20px;line-height:1.3}
-header .meta{font-size:14px;opacity:.85;margin-top:4px}
-#qrBtn{background:#fff;color:#0b2a5b;border:0;border-radius:10px;font-size:18px;font-weight:700;padding:10px 16px;min-width:64px}
-#modebar{padding:10px 16px;font-size:16px;line-height:1.5;font-weight:600}
-.mode-local{background:#fff3cd;color:#664d03}
-.mode-web{background:#d6e9ff;color:#0a3a75}
-.mode-cloud{background:#d1f2dc;color:#0b5129}
+:root{--bg:#fff6e8;--ink:#2b2140;--pri:#ff6b35;--pri2:#ffb703;--teal:#14b8a6;--line:#f1e0c8;--card:#fff;--red:#e5383b;--green:#2a9d55}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);font-size:17px;padding-bottom:86px;overscroll-behavior-y:contain}
+header{background:linear-gradient(120deg,#ff6b35,#ffb703);color:#fff;padding:14px 16px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;box-shadow:0 3px 12px #ff6b3566;position:relative;overflow:hidden}
+header:after{content:"";position:absolute;right:-30px;top:-40px;width:140px;height:140px;border-radius:50%;background:#ffffff22}
+header h1{margin:0;font-size:22px;letter-spacing:1px;text-shadow:0 2px 0 #0002}
+header .meta{font-size:13px;opacity:.92;margin-top:3px}
+#qrBtn{position:relative;z-index:1;background:#fff;color:var(--pri);border:0;border-radius:12px;font-size:17px;font-weight:800;padding:9px 15px;box-shadow:0 2px 0 #0002}
+#modebar{padding:7px 14px;font-size:13px;font-weight:700;line-height:1.4}
+.mode-local{background:#fff3cd;color:#664d03}.mode-web{background:#e0ecff;color:#0a3a75}.mode-cloud{background:#d9f5e3;color:#0b5129}
+#timerbar{position:sticky;top:0;z-index:5;background:#2b2140;color:#fff;padding:7px 14px 9px}
+#timerTxt{font-weight:800;font-size:16px;display:flex;justify-content:space-between}
+#timerbar .bar{height:7px;border-radius:5px;background:#ffffff30;margin-top:5px;overflow:hidden}
+#timerFill{display:block;height:100%;width:0;background:linear-gradient(90deg,#14b8a6,#ffb703);transition:width .4s linear}
+#timerbar.low #timerFill{background:var(--red)}#timerbar.low #timerTxt{animation:pulse .6s infinite alternate}
 main{padding:14px}
-.summary{font-size:22px;font-weight:800;margin:4px 0 14px}
-.card{background:#fff;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px #0001;border-left:10px solid #999}
-.card.red{border-color:#d62828}.card.yellow{border-color:#f4b400}.card.green{border-color:#1f9d4d}
-.card .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.card .name{font-size:18px;font-weight:700;line-height:1.35}
-.lamp{flex:none;display:flex;flex-direction:column;align-items:center;font-size:14px;font-weight:700}
-.lamp i{display:block;width:44px;height:44px;border-radius:50%;margin-bottom:2px}
-.red .lamp i{background:#d62828}.yellow .lamp i{background:#f4b400}.green .lamp i{background:#1f9d4d}
-.val{font-size:56px;font-weight:800;line-height:1.1;margin:6px 0 2px}
-.val small{font-size:22px;font-weight:600;margin-left:6px}
-.who{font-size:15px;color:#555;margin:2px 0}
-.who.sample{color:#8a5a00}
-.info{font-size:15px;color:#333;margin:2px 0}
-.up{color:#d62828}.down{color:#1f9d4d}
-svg.spark{width:100%;height:84px;margin-top:6px;background:#f6f8fc;border-radius:8px}
-.legend{font-size:12px;color:#666}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ccd;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;background:none;padding:14px 0;font-size:18px;font-weight:700;color:#667}
-nav button.on{color:#0b2a5b;border-top:4px solid #0b2a5b;padding-top:10px}
-label{display:block;font-weight:700;margin:14px 0 6px}
-select,input[type=text],input[type=number]{width:100%;font-size:20px;padding:12px;border:2px solid #b8c2d6;border-radius:10px;background:#fff}
-#sendBtn{width:100%;margin-top:18px;font-size:22px;font-weight:800;padding:14px;border:0;border-radius:12px;background:#0b2a5b;color:#fff}
-.note{font-size:15px;color:#444;margin-top:10px;line-height:1.5}
-#msg{margin-top:10px;font-weight:700;font-size:16px}
-#qrBox{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
-#qrBox .panel{background:#fff;border-radius:16px;padding:16px;width:100%;max-width:380px;text-align:center}
-.tabs{display:flex;gap:8px;margin-bottom:12px}
-.tabs button{flex:1;padding:10px;font-size:16px;font-weight:700;border:2px solid #0b2a5b;background:#fff;color:#0b2a5b;border-radius:10px}
-.tabs button.on{background:#0b2a5b;color:#fff}
-#qrImg svg{width:220px;height:220px}
-#qrUrl{font-size:13px;word-break:break-all;color:#333;margin:8px 0}
-#qrTip{font-size:15px;font-weight:600;line-height:1.5}
-#closeQr{margin-top:12px;padding:10px 24px;font-size:16px;border:0;border-radius:10px;background:#ddd}
-#banner{position:fixed;top:0;left:0;right:0;background:#d62828;color:#fff;text-align:center;font-weight:800;padding:14px;z-index:20;display:none}
+section{display:none}section.on{display:block;animation:fadeUp .35s ease}
+h2{margin:6px 0 10px;font-size:21px}h3{margin:0 0 8px;font-size:19px}
+.panel{background:var(--card);border-radius:20px;padding:15px;margin-bottom:14px;box-shadow:0 4px 14px #7a4a1a14;border:2px solid #fff}
+label{display:block;font-weight:800;margin:12px 0 6px}
+input[type=text],select{width:100%;font-size:19px;padding:12px;border:2px solid var(--line);border-radius:14px;background:#fffdf8;color:var(--ink)}
+button{font-family:inherit;cursor:pointer}
+button.big{width:100%;margin-top:12px;font-size:21px;font-weight:800;padding:14px;border:0;border-radius:16px;background:linear-gradient(120deg,#ff6b35,#ff9f1c);color:#fff;box-shadow:0 5px 0 #c7471a;transition:transform .1s,box-shadow .1s}
+button.big:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 #c7471a}
+button.big:disabled{background:#d9cfc2;box-shadow:0 5px 0 #b9ad9e;color:#fff9;cursor:not-allowed}
+button.big.green{background:linear-gradient(120deg,#14b8a6,#2a9d55);box-shadow:0 5px 0 #0d7a6f}
+button.big.red{background:linear-gradient(120deg,#e5383b,#ff6b6b);box-shadow:0 5px 0 #a4161a}
+button.sm{border:2px solid var(--line);background:#fff;border-radius:12px;padding:9px 12px;font-size:15px;font-weight:700;color:var(--ink)}
+.row2{display:flex;gap:10px;margin-top:10px}.row2>*{flex:1}
+.grid{display:grid;gap:9px}.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr 1fr}
+.pick{border:3px solid var(--line);background:#fff;border-radius:16px;padding:10px 6px;text-align:center;font-weight:800;font-size:15px;line-height:1.3;transition:transform .15s,border-color .15s,background .15s}
+.pick .ic{font-size:28px;display:block}
+.pick.on{border-color:var(--pri);background:#fff0e6;transform:scale(1.04)}
+.empty{text-align:center;padding:30px 14px;color:#7a6a58;font-weight:700;line-height:1.7}
+.chip{display:inline-block;background:#fff0e6;border-radius:999px;padding:3px 10px;margin:2px;font-size:14px;font-weight:700}
+.roster .t{margin:8px 0;padding:8px 10px;border-radius:12px;background:#fffaf2;border-left:6px solid var(--tc,#ccc);font-size:15px}
+.roster .miss{color:var(--red);font-size:13px;font-weight:700}
+/* 工站 */
+.who-bar{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-weight:800;font-size:15px}
+.who-bar b{background:var(--tc);color:#fff;border-radius:999px;padding:5px 12px}
+.who-bar span{background:#fff;border:2px solid var(--line);border-radius:999px;padding:3px 11px}
+.who-bar a{margin-left:auto;color:#a06b2c;text-decoration:underline;font-size:14px}
+.wait{text-align:center;padding:10px 6px 20px}
+.wait .big-ic{font-size:64px;animation:floaty 2s ease-in-out infinite}
+.wait p{color:#6b5a48;font-weight:600;line-height:1.6}
+.beltline{position:relative;height:46px;margin:14px 0}
+.conv{position:absolute;left:0;right:0;bottom:0;height:14px;border-radius:8px;background:repeating-linear-gradient(90deg,#5a4a6a 0 14px,#7a6a8a 14px 28px);background-size:28px 100%;animation:belt .7s linear infinite}
+.beltline .bot{position:absolute;bottom:10px;left:0;font-size:32px;animation:slide 4s linear infinite}
+.ticket{position:relative;background:#fff;border-radius:18px;padding:14px;border:3px dashed #ffb703;overflow:hidden}
+.ticket .new{position:absolute;right:-30px;top:10px;background:var(--red);color:#fff;font-weight:900;font-size:13px;padding:3px 34px;transform:rotate(35deg);animation:pulse .8s infinite alternate}
+.ticket .dr{font-size:46px;text-align:center;animation:floaty 2s ease-in-out infinite}
+.ticket .nm{text-align:center;font-size:24px;font-weight:900}
+.ticket .sub{text-align:center;color:#6b5a48;font-weight:700;font-size:14px;margin-bottom:8px}
+.disp{display:flex;gap:10px;align-items:flex-start;background:#fffaf2;border-radius:12px;padding:8px 10px;margin:7px 0;font-size:15px;line-height:1.45}
+.disp .di{font-size:24px}.disp b{display:block}
+.dispatching .disp{animation:fly .9s ease-in forwards}
+.dispatching .disp:nth-of-type(2){animation-delay:.12s}.dispatching .disp:nth-of-type(3){animation-delay:.24s}.dispatching .disp:nth-of-type(4){animation-delay:.36s}
+.need{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.need .n{border-radius:12px;padding:5px 10px;font-weight:800;font-size:15px;background:#fff0e6;border:2px solid #ffd9bf}
+.need .n.ok{background:#d9f5e3;border-color:#8fdcae}.need .n.over{background:#ffe1e1;border-color:#ff9a9a}
+.prepRow{display:flex;gap:12px;align-items:flex-start}
+.cupWrap{width:108px;flex:none;text-align:center}
+.cup{position:relative;height:230px;border:4px solid #8c7b96;border-top:none;border-radius:0 0 22px 22px;background:#fffdfa;overflow:hidden;transition:transform .2s}
+.cup .layers{position:absolute;left:0;right:0;bottom:0;top:0;display:flex;flex-direction:column-reverse}
+.cup .layer{width:100%;transition:height .35s cubic-bezier(.3,1.4,.5,1);position:relative;animation:grow .35s ease-out}
+.cup .marks{position:absolute;inset:0;background:repeating-linear-gradient(to top,transparent 0 22px,#0000001a 22px 23px);z-index:2;pointer-events:none}
+.cupcap{font-weight:800;margin-top:6px;font-size:14px}
+.shelf{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ing{border:3px solid var(--line);background:#fff;border-radius:16px;padding:7px 4px;text-align:center;font-weight:800;font-size:14px;user-select:none;touch-action:none;transition:transform .1s}
+.ing:active{transform:scale(.93)}
+.ing .ib{display:block;width:34px;height:34px;border-radius:50%;margin:0 auto 3px;font-size:20px;line-height:34px;box-shadow:inset -4px -4px 0 #0002}
+.ghost{position:fixed;z-index:60;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;font-size:30px;line-height:54px;text-align:center;pointer-events:none;box-shadow:0 8px 18px #0004;opacity:.95}
+.shake{animation:shake .4s}
+.hint{margin-top:8px;font-weight:800;font-size:15px;min-height:22px}
+.hint.bad{color:var(--red)}.hint.good{color:var(--green)}
+.shaker{width:130px;height:190px;margin:6px auto 10px;position:relative}
+.steps{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:8px 0}
+.steps .s{background:#fff0e6;border:2px solid #ffd9bf;border-radius:12px;padding:5px 9px;font-weight:800;font-size:14px}
+.steps .s.now{background:#ffb703;border-color:#ff9f1c;animation:pulse .6s infinite alternate}
+.steps .s.done{background:#d9f5e3;border-color:#8fdcae;text-decoration:line-through;opacity:.8}
+.meter{position:relative;height:38px;border-radius:19px;background:#e9dccb;margin:14px 0 6px;overflow:hidden}
+.meter .zone{position:absolute;left:38%;width:24%;top:0;bottom:0;background:linear-gradient(90deg,#9be3b5,#2a9d55,#9be3b5)}
+.meter .mk{position:absolute;top:-2px;bottom:-2px;width:8px;margin-left:-4px;background:#2b2140;border-radius:4px;box-shadow:0 0 0 3px #fff}
+.shots{text-align:center;font-size:26px;letter-spacing:6px;min-height:34px}
+.gauge{margin:9px 0}.gauge .gl{display:flex;justify-content:space-between;font-weight:800;font-size:15px}
+.gauge .gt{position:relative;height:16px;border-radius:8px;background:#f3d5d5;margin-top:4px}
+.gauge .gb{position:absolute;top:0;bottom:0;background:#9be3b5;border-radius:6px}
+.gauge .gm{position:absolute;top:-4px;width:10px;height:24px;margin-left:-5px;background:#2b2140;border-radius:5px;box-shadow:0 0 0 2px #fff}
+.stamp{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) rotate(-12deg);font-size:46px;font-weight:900;border:6px solid;border-radius:14px;padding:4px 18px;background:#fffd;animation:stampIn .5s ease-out forwards;z-index:7}
+.qcwrap{position:relative}
+.cartons{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.carton{border:3px solid var(--line);background:#fff;border-radius:16px;padding:8px;text-align:center;font-weight:800;font-size:14px;transition:transform .15s}
+.carton.on{border-color:var(--pri);background:#fff0e6;transform:scale(1.04)}
+.carton.bad{border-color:var(--red);background:#ffe1e1;animation:shake .4s}
+.carton.good{border-color:var(--green);background:#d9f5e3}
+.truck{position:fixed;top:45%;left:-100px;font-size:64px;z-index:70;animation:truck 1.1s ease-in forwards}
+/* 總覽 */
+#teams{display:flex;flex-direction:column;gap:12px}
+.tcard{background:#fff;border-radius:20px;padding:12px;box-shadow:0 4px 14px #7a4a1a14;border-top:8px solid var(--tc);animation:fadeUp .4s}
+.tcard .th{display:flex;align-items:center;gap:8px}
+.tcard .rk{font-size:24px;min-width:34px}
+.tcard .tn{font-size:19px;flex:1}
+.tcard .sc{font-size:28px;font-weight:900;color:var(--tc)}
+.tcard .tsub{font-size:13px;color:#6b5a48;font-weight:700;margin:2px 0 8px}
+.stations{display:flex}
+.st{flex:1;text-align:center;font-size:12px;font-weight:800;opacity:.55;transition:opacity .3s,transform .3s}
+.st .ic{display:block;font-size:26px;width:46px;height:46px;line-height:46px;margin:0 auto;border-radius:14px;background:#f6eee2}
+.st small{display:block;font-weight:600;font-size:11px;color:#7a6a58;min-height:14px;overflow:hidden;white-space:nowrap}
+.st.on{opacity:1;transform:translateY(-4px)}.st.on .ic{background:var(--tc);box-shadow:0 0 0 4px #ffffff,0 0 0 7px var(--tc)}
+.st.stuck .ic{background:var(--red);animation:blink .5s infinite alternate}
+.track{position:relative;height:42px;margin-top:6px}
+.track .bot{position:absolute;bottom:8px;font-size:30px;margin-left:-17px;transition:left .9s cubic-bezier(.4,1.3,.5,1)}
+.track .bot.snap{transition:none}
+.tmsg{font-size:14px;font-weight:700;margin-top:2px}.tmsg.bad{color:var(--red)}
+/* 疊層 */
+#cd{position:fixed;inset:0;background:#2b2140dd;z-index:80;display:none;align-items:center;justify-content:center;color:#fff;font-size:150px;font-weight:900;text-shadow:0 8px 0 #ff6b35}
+#cd.go{color:#ffb703}
+#cd span{display:block;animation:cdpop .9s ease-out}
+.overlay{position:fixed;inset:0;background:#2b2140ee;z-index:85;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:16px;text-align:center}
+.overlay h2{font-size:28px;margin:0 0 14px}
+.podium{display:flex;align-items:flex-end;gap:8px;height:260px}
+.podium .c{width:92px;text-align:center;font-weight:800;font-size:14px}
+.podium .blk{margin-top:6px;border-radius:12px 12px 0 0;display:flex;align-items:flex-start;justify-content:center;font-size:28px;padding-top:8px;transform-origin:bottom;animation:rise 1s cubic-bezier(.3,1.3,.5,1) both}
+.podium .c.p1 .blk{animation-delay:.9s}.podium .c.p2 .blk{animation-delay:.4s}.podium .c.p3 .blk{animation-delay:0s}
+.lucky{font-size:46px;font-weight:900;color:#ffb703;margin:10px 0;min-height:60px}
+.confetti{position:fixed;inset:0;z-index:90;pointer-events:none}
+#toasts{position:fixed;left:0;right:0;top:70px;z-index:70;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+.toast{background:#2b2140;color:#fff;border-radius:14px;padding:10px 16px;font-weight:800;font-size:16px;box-shadow:0 6px 16px #0004;animation:fadeUp .3s}
+.toast.bad{background:var(--red)}.toast.good{background:var(--green)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:10}
+nav button{flex:1;border:0;background:none;padding:9px 0 10px;font-size:13px;font-weight:800;color:#8a7a68}
+nav button i{display:block;font-style:normal;font-size:23px}
+nav button.on{color:var(--pri)}nav button.on i{animation:pop .35s}
+#qrBox{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:95;padding:16px}
+#qrBox .p{background:#fff;border-radius:18px;padding:16px;width:100%;max-width:360px;text-align:center}
+#qrImg svg{width:220px;height:220px}#qrUrl{font-size:12px;word-break:break-all;margin:8px 0}#qrTip{font-weight:700;font-size:14px;line-height:1.5}
+@keyframes belt{to{background-position:28px 0}}
+@keyframes slide{from{left:-8%}to{left:100%}}
+@keyframes wave{to{transform:translateX(-60px)}}
+@keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes shake{20%{transform:translateX(-7px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+@keyframes pulse{to{transform:scale(1.06);opacity:.85}}
+@keyframes blink{to{background:#ffb3b3}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes floaty{50%{transform:translateY(-8px)}}
+@keyframes grow{from{opacity:.3}to{opacity:1}}
+@keyframes fly{to{transform:translateX(120%) scale(.6);opacity:0}}
+@keyframes stampIn{0%{transform:translate(-50%,-50%) rotate(-12deg) scale(3);opacity:0}100%{transform:translate(-50%,-50%) rotate(-12deg) scale(1);opacity:1}}
+@keyframes truck{to{left:110%}}
+@keyframes cdpop{0%{transform:scale(2.2);opacity:0}30%{transform:scale(1);opacity:1}100%{transform:scale(.9);opacity:.7}}
+@keyframes rise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 </style>
 </head>
 <body>
-<div id="banner">有新版，3 秒後自動更新</div>
 <header>
-  <div>
-    <h1><span id="co"></span> 經營看板</h1>
+  <div style="position:relative;z-index:1">
+    <h1>🥤 飲料工廠大賽</h1>
     <div class="meta" id="meta"></div>
   </div>
   <button id="qrBtn" type="button">QR</button>
 </header>
 <div id="modebar"></div>
+<div id="timerbar"><div id="timerTxt"><span id="tt1"></span><span id="tt2"></span></div><div class="bar"><i id="timerFill"></i></div></div>
 
 <main>
-  <section id="viewBoard">
-    <div class="summary" id="summary"></div>
-    <div id="cards"></div>
+  <section id="v-join" class="on">
+    <div class="panel">
+      <h2>🪪 報到</h2>
+      <label for="pName">你的名字</label>
+      <input id="pName" type="text" maxlength="8" placeholder="例如 小美">
+      <label>選一個組別</label>
+      <div class="grid g3" id="teamPick"></div>
+      <label>選一個職位</label>
+      <div class="grid g2" id="rolePick"></div>
+      <button class="big" id="joinBtn" type="button">報到／更新</button>
+      <div class="hint" id="joinMsg"></div>
+    </div>
+    <div class="panel roster"><h3>👥 目前報到名單</h3><div id="roster"></div></div>
   </section>
-  <section id="viewInput" style="display:none">
-    <label for="mSel">選擇數字</label>
-    <select id="mSel"></select>
-    <label for="mVal">今天的數值</label>
-    <input id="mVal" type="number" inputmode="decimal" step="any" min="0" placeholder="例如 2">
-    <label for="mWho">你的名字</label>
-    <input id="mWho" type="text" placeholder="例如 小明">
-    <button id="sendBtn" type="button">送出</button>
-    <div class="note" id="saveNote"></div>
-    <div id="msg"></div>
+
+  <section id="v-station"><div id="station"></div></section>
+
+  <section id="v-line">
+    <div id="lineTop"></div>
+    <div id="teams"></div>
+  </section>
+
+  <section id="v-host">
+    <div class="panel">
+      <h2>🎤 主持台</h2>
+      <div id="hostState" style="font-weight:800;line-height:1.6"></div>
+      <label for="durSel">比賽時間</label>
+      <select id="durSel"><option value="180">3 分鐘</option><option value="300" selected>5 分鐘</option><option value="480">8 分鐘</option><option value="600">10 分鐘</option></select>
+      <button class="big" id="hNew" type="button">① 開新一輪</button>
+      <button class="big green" id="hStart" type="button">② 開賽（6 秒倒數）</button>
+      <button class="big red" id="hEnd" type="button">③ 提前結束</button>
+      <button class="big" id="hAnn" type="button">🏆 宣布冠軍</button>
+      <button class="big green" id="hLucky" type="button">🎁 抽幸運獎</button>
+      <div class="hint" id="hostMsg"></div>
+    </div>
+    <div class="panel"><h3>名單管理</h3><div id="hostRoster"></div></div>
   </section>
 </main>
 
 <nav>
-  <button id="tabBoard" type="button">看板</button>
-  <button id="tabInput" type="button">回報數字</button>
+  <button id="nJoin" type="button" class="on"><i>🪪</i>報到</button>
+  <button id="nStation" type="button"><i>🧑‍🏭</i>我的工站</button>
+  <button id="nLine" type="button"><i>🏭</i>工廠總覽</button>
+  <button id="nHost" type="button"><i>🎤</i>主持台</button>
 </nav>
 
-<div id="qrBox">
-  <div class="panel">
-    <div class="tabs">
-      <button id="qrT1" type="button">看板本身</button>
-      <button id="qrT2" type="button">回報數字</button>
-    </div>
-    <div id="qrImg"></div>
-    <div id="qrUrl"></div>
-    <div id="qrTip"></div>
-    <button id="closeQr" type="button">關閉</button>
-  </div>
-</div>
+<div id="cd"></div>
+<div id="toasts"></div>
+<div id="qrBox"><div class="p"><div id="qrImg"></div><div id="qrUrl"></div><div id="qrTip"></div><button class="sm" id="qrClose" type="button" style="margin-top:12px">關閉</button></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script>
 (function () {
-  var $ = function (id) { return document.getElementById(id); };
-  var state = { mode: "local", cfg: null, records: [], err: "", updated: null, view: "board", qrTab: 1 };
-  var cfgText0 = "";
-  var SUPPORTS_HTTP = /^https?:$/.test(location.protocol);
-  var IS_FILE = location.protocol === "file:";
+"use strict";
+/* ============ 設定區 ============ */
+const BOARD = "drinkfactory-q4n7";   // 看板代號：英文名稱＋4碼隨機字
+const TEAMS = [
+  { id: "t1", name: "紅茶組", color: "#e4572e", e: "🍵" },
+  { id: "t2", name: "綠茶組", color: "#2a9d55", e: "🍃" },
+  { id: "t3", name: "烏龍組", color: "#8d6e63", e: "🫖" },
+  { id: "t4", name: "奶茶組", color: "#d98324", e: "🥛" },
+  { id: "t5", name: "果汁組", color: "#e91e8c", e: "🍓" },
+  { id: "t6", name: "氣泡組", color: "#1e88e5", e: "🫧" }
+];
+const ROLES = [
+  { id: "order", name: "接單", e: "📝" }, { id: "prep", name: "備料", e: "🧪" },
+  { id: "mix", name: "調飲", e: "🍹" }, { id: "qc", name: "品檢", e: "🔍" },
+  { id: "ship", name: "包裝出貨", e: "📦" }, { id: "all", name: "兼任全部", e: "🦸" }
+];
+const STAGES = ["待接單", "備料", "調飲", "品檢", "出貨"];
+const STAGE_ROLE = { "待接單": "order", "備料": "prep", "調飲": "mix", "品檢": "qc", "出貨": "ship" };
+const ROLE_IDX = { order: 0, prep: 1, mix: 2, qc: 3, ship: 4 };
+const ING = {
+  tea: { n: "茶底", c: "#b8742f", e: "🍵" }, milk: { n: "鮮奶", c: "#f6ecdc", e: "🥛" },
+  syrup: { n: "糖漿", c: "#d98324", e: "🍯" }, lemon: { n: "檸檬汁", c: "#ece24a", e: "🍋" },
+  pearl: { n: "珍珠", c: "#3a2a22", e: "⚫" }, ice: { n: "冰塊", c: "#cdeefb", e: "🧊" },
+  fruit: { n: "芒果汁", c: "#ffb42b", e: "🥭" }, soda: { n: "氣泡水", c: "#bfe9ee", e: "🫧" }
+};
+const DRINKS = [
+  { n: "珍珠奶茶", e: "🧋", c: "#c68b59", rec: { tea: 2, milk: 2, syrup: 1, pearl: 1 }, brix: [8, 1], ml: [350, 10] },
+  { n: "檸檬綠茶", e: "🍋", c: "#c9d94a", rec: { tea: 3, lemon: 1, syrup: 1, ice: 1 }, brix: [7, 1], ml: [400, 10] },
+  { n: "楊枝甘露", e: "🥭", c: "#ffb42b", rec: { fruit: 3, milk: 1, syrup: 1, pearl: 1 }, brix: [11, 1], ml: [360, 10] },
+  { n: "氣泡檸檬", e: "🫧", c: "#c8ea5a", rec: { soda: 3, lemon: 2, syrup: 1, ice: 1 }, brix: [9, 1], ml: [420, 10] },
+  { n: "黑糖鮮奶", e: "🥛", c: "#8a5a44", rec: { milk: 4, syrup: 2, pearl: 1 }, brix: [12, 1], ml: [380, 10] },
+  { n: "水果茶", e: "🍹", c: "#ff8a5b", rec: { tea: 2, fruit: 2, lemon: 1, ice: 1 }, brix: [8, 1], ml: [450, 10] }
+];
+const CUSTOMERS = ["晴天商行", "海風咖啡", "小雨便利店", "山頂民宿", "星河書店", "暖陽早餐", "轉角花店", "月光餐酒館"];
+/* ============ 設定區結束 ============ */
 
-  /* ---------- 儲存（localStorage 不能用就改記憶體） ---------- */
-  var mem = {};
-  function sGet(k) { try { var v = localStorage.getItem(k); return v; } catch (e) { return mem[k] === undefined ? null : mem[k]; } }
-  function sSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { mem[k] = v; } }
-  var KEY = "board:" + BOARD;
-  function localRecords() { try { return JSON.parse(sGet(KEY) || "[]"); } catch (e) { return []; } }
+const $ = function (id) { return document.getElementById(id); };
+const esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+const pad = function (n) { return (n < 10 ? "0" : "") + n; };
+const SUPPORTS_HTTP = /^https?:$/.test(location.protocol), IS_FILE = location.protocol === "file:";
+const state = { mode: "local", cfg: null, round: null, players: [], orders: [], me: null, view: "join", err: "", updated: null, offset: 0, writeSeq: 0, pending: 0 };
+const TEAM = function (id) { return TEAMS.filter(function (t) { return t.id === id; })[0] || TEAMS[0]; };
+const ROLE = function (id) { return ROLES.filter(function (r) { return r.id === id; })[0] || ROLES[0]; };
+const nowMs = function () { return Date.now() + state.offset; };
 
-  /* ---------- 日期與範例數字 ---------- */
-  function pad(n) { return (n < 10 ? "0" : "") + n; }
-  function dayStr(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
-  function daysAgo(n) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return dayStr(d); }
-  function dayNum(s) { var p = s.split("-"); return Math.floor(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
-  function sample(mi, day) {
-    var m = METRICS[mi];
-    var f = 0.35 + 0.45 * Math.sin(dayNum(day) * 1.7 + mi * 2.1);
-    var v = m.target - (m.target - m.red) * f;
-    v = Math.round(v * 10) / 10;
-    return Math.max(0, v);   // 件數、家數不會是負的
-  }
-  function light(m, v) {
-    if (m.better === "high") return v >= m.target ? "green" : (v < m.red ? "red" : "yellow");
-    return v <= m.target ? "green" : (v > m.red ? "red" : "yellow");
-  }
-  var LNAME = { red: "紅燈", yellow: "黃燈", green: "綠燈" };
-  function hhmm(iso) { var d = new Date(iso); return isNaN(d) ? "" : pad(d.getHours()) + ":" + pad(d.getMinutes()); }
-  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function fmt(v) { return String(Math.round(v * 10) / 10); }
+/* ---------- 儲存（localStorage 不能用就改記憶體） ---------- */
+const mem = {};
+function sGet(k) { try { return localStorage.getItem(k); } catch (e) { return mem[k] === undefined ? null : mem[k]; } }
+function sSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { mem[k] = v; } }
+const KEY = "game:" + BOARD, MEKEY = "me:" + BOARD;
+function localAll() { try { return JSON.parse(sGet(KEY) || "[]"); } catch (e) { return []; } }
 
-  /* ---------- 組出每個數字最近 14 天 ---------- */
-  function buildSeries(mi) {
-    var m = METRICS[mi], last = {};
-    state.records.forEach(function (r) { if (r.metric === m.id) last[r.day] = r; });   // 後面的覆蓋前面（依 created_at）
-    var out = [];
-    for (var i = 13; i >= 0; i--) {
-      var day = daysAgo(i), r = last[day];
-      out.push(r ? { day: day, v: Number(r.value), rep: r } : { day: day, v: sample(mi, day), rep: null });
-    }
-    return out;
-  }
-
-  function spark(m, s) {
-    var W = 300, H = 84, px = 8, py = 10;
-    var vals = s.map(function (x) { return x.v; }).concat([m.target, m.red]);
-    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
-    if (hi === lo) { hi += 1; lo -= 1; }
-    var X = function (i) { return px + i * (W - 2 * px) / 13; };
-    var Y = function (v) { return H - py - (v - lo) / (hi - lo) * (H - 2 * py); };
-    var pts = s.map(function (x, i) { return X(i).toFixed(1) + "," + Y(x.v).toFixed(1); }).join(" ");
-    var lastS = s[s.length - 1], c = { red: "#d62828", yellow: "#f4b400", green: "#1f9d4d" }[light(m, lastS.v)];
-    return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
-      '<line x1="0" x2="' + W + '" y1="' + Y(m.target) + '" y2="' + Y(m.target) + '" stroke="#1f9d4d" stroke-width="2" stroke-dasharray="6 4"/>' +
-      '<line x1="0" x2="' + W + '" y1="' + Y(m.red) + '" y2="' + Y(m.red) + '" stroke="#d62828" stroke-width="2" stroke-dasharray="2 4"/>' +
-      '<polyline points="' + pts + '" fill="none" stroke="#0b2a5b" stroke-width="2.5" stroke-linejoin="round"/>' +
-      '<circle cx="' + X(13) + '" cy="' + Y(lastS.v) + '" r="5" fill="' + c + '" stroke="#fff" stroke-width="1.5"/></svg>' +
-      '<div class="legend">近 14 天｜綠虛線＝目標　紅虛線＝紅燈線</div>';
-  }
-
-  /* ---------- 畫面 ---------- */
-  var MODE = {
-    local: { cls: "mode-local", text: "💻 本機檔案：只在這台電腦。別人、你的手機都打不開。", tip: "這是你電腦裡的檔案位置，手機掃了打不開。要放上網才行。", save: "數字會存在這支手機（還沒接雲端）。" },
-    web: { cls: "mode-web", text: "🌐 已放上網：大家都打得開；但回報的數字只存在『那一支手機』，別人看不到。", tip: "大家都打得開；但現在回報的數字只存在對方的手機，你的看板看不到。", save: "數字會存在這支手機（還沒接雲端）。" },
-    cloud: { cls: "mode-cloud", text: "🔄 已接雲端資料庫：大家的回報都存進同一個資料庫，10 秒內同步。", tip: "回報會存進雲端資料庫，你的看板 10 秒內更新。", save: "數字會存進雲端資料庫，大家的看板 10 秒內都看得到。" }
-  };
-
-  function renderHead() {
-    $("co").textContent = COMPANY;
-    var t = state.updated ? pad(state.updated.getHours()) + ":" + pad(state.updated.getMinutes()) + ":" + pad(state.updated.getSeconds()) : "--:--:--";
-    $("meta").textContent = "更新 " + t + "｜第 " + APP_VERSION + " 版";
-    var md = MODE[state.mode];
-    var bar = $("modebar");
-    bar.className = md.cls;
-    bar.textContent = md.text + (state.err ? "　⚠️ " + state.err : "");
-    $("saveNote").textContent = md.save;
-  }
-
-  function renderBoard() {
-    var reds = 0, html = "", today = daysAgo(0);
-    METRICS.forEach(function (m, mi) {
-      var s = buildSeries(mi), t = s[13], y = s[12], lt = light(m, t.v);
-      if (lt === "red") reds++;
-      var who = t.rep
-        ? '<div class="who">' + esc(t.rep.reporter) + " " + hhmm(t.rep.created_at) + " 回報</div>"
-        : '<div class="who sample">今天還沒有人回報（顯示範例數字）</div>';
-      var diff = Math.round((t.v - y.v) * 10) / 10, dtxt, dcls = "";
-      if (diff === 0) dtxt = "持平";
-      else {
-        var bad = (m.better === "low") ? diff > 0 : diff < 0;
-        dcls = bad ? "up" : "down";
-        dtxt = (diff > 0 ? "增加 " : "減少 ") + fmt(Math.abs(diff)) + " " + m.unit;
-      }
-      var redTxt = m.better === "low" ? "超過 " + m.red + " " + m.unit + "紅燈" : "低於 " + m.red + " " + m.unit + "紅燈";
-      html += '<div class="card ' + lt + '" data-id="' + m.id + '">' +
-        '<div class="top"><div class="name">' + esc(m.name) + '</div><div class="lamp"><i></i>' + LNAME[lt] + '</div></div>' +
-        '<div class="val">' + fmt(t.v) + '<small>' + esc(m.unit) + '</small></div>' + who +
-        '<div class="info">目標 ' + m.target + ' ' + m.unit + "｜" + redTxt + '</div>' +
-        '<div class="info">比昨天：<b class="' + dcls + '">' + dtxt + '</b>（昨天 ' + fmt(y.v) + '）</div>' +
-        spark(m, s) + '</div>';
-    });
-    $("cards").innerHTML = html;
-    $("summary").textContent = reds === 0 ? "今天沒有紅燈 🎉" : "今天有 " + reds + " 個紅燈";
-  }
-
-  function setView(v) {
-    state.view = v;
-    $("viewBoard").style.display = v === "board" ? "" : "none";
-    $("viewInput").style.display = v === "input" ? "" : "none";
-    $("tabBoard").className = v === "board" ? "on" : "";
-    $("tabInput").className = v === "input" ? "on" : "";
-    try { history.replaceState(null, "", v === "input" ? "?view=input" : location.pathname); } catch (e) {}
-  }
-
-  /* ---------- 讀資料 ---------- */
-  function sbHeaders(extra) {
-    var h = { "apikey": state.cfg.supabaseKey, "Content-Type": "application/json" };
-    for (var k in extra) h[k] = extra[k];
-    return h;
-  }
-  function sbBase() { return String(state.cfg.supabaseUrl).replace(/\/+$/, "") + "/rest/v1/"; }
-
-  function load() {
-    if (state.mode === "cloud") {
-      var url = sbBase() + "readings?select=metric,value,reporter,day,created_at&board=eq." + encodeURIComponent(BOARD) +
-        "&day=gte." + daysAgo(13) + "&order=created_at";
-      return fetch(url, { headers: sbHeaders({}) }).then(function (r) {
+/* ---------- 資料庫（萬用表 records） ---------- */
+function sbH(extra) { const h = { "apikey": state.cfg.supabaseKey, "Content-Type": "application/json" }; for (const k in extra) h[k] = extra[k]; return h; }
+function sbBase() { return String(state.cfg.supabaseUrl).replace(/\/+$/, "") + "/rest/v1/"; }
+function dbList(kind) {
+  if (state.mode === "cloud") {
+    return fetch(sbBase() + "records?select=*&board=eq." + encodeURIComponent(BOARD) + "&kind=eq." + kind + "&order=created_at.desc&limit=200", { headers: sbH() })
+      .then(function (r) {
         if (!r.ok) throw new Error("讀取失敗（" + r.status + "）");
+        try { const d = r.headers.get("Date"); if (d && Date.parse(d)) state.offset = Date.parse(d) - Date.now(); } catch (e) {}
         return r.json();
-      }).then(function (rows) {
-        state.records = rows; state.err = ""; state.updated = new Date();
-      }).catch(function (e) {
-        state.err = e && e.message && /^讀取失敗/.test(e.message) ? e.message : "讀取失敗（連不上資料庫）";
-      }).then(refresh);
-    }
-    state.records = localRecords(); state.err = ""; state.updated = new Date();
-    refresh();
-    return Promise.resolve();
+      });
   }
-  function refresh() { renderHead(); renderBoard(); }
-
-  /* ---------- 送出 ---------- */
-  function send() {
-    var msg = $("msg"), mid = $("mSel").value, val = parseFloat($("mVal").value), who = $("mWho").value.trim();
-    msg.style.color = "#b00020";
-    if (isNaN(val) || val < 0) { msg.textContent = "請輸入今天的數值（0 或以上的數字）。"; return; }
-    if (!who) { msg.textContent = "請填你的名字。"; return; }
-    sSet("reporter", who);
-    var rec = { board: BOARD, metric: mid, value: val, reporter: who, day: daysAgo(0) };
-    if (state.mode === "cloud") {
-      $("sendBtn").disabled = true;
-      fetch(sbBase() + "readings", { method: "POST", headers: sbHeaders({ "Prefer": "return=minimal" }), body: JSON.stringify(rec) })
-        .then(function (r) {
-          if (!r.ok) throw new Error("status " + r.status);
-          msg.style.color = "#0b5129"; msg.textContent = "已送出，存進雲端資料庫。"; $("mVal").value = ""; return load();
-        }).catch(function (e) { msg.textContent = "送出失敗：" + e.message; })
-        .then(function () { $("sendBtn").disabled = false; });
-    } else {
-      var all = localRecords();
-      rec.created_at = new Date().toISOString();
-      all.push(rec);
-      sSet(KEY, JSON.stringify(all));
-      msg.style.color = "#0b5129"; msg.textContent = "已存在這支手機（還沒接雲端）"; $("mVal").value = "";
-      load();
-    }
+  const rows = localAll().filter(function (x) { return x.kind === kind; }).sort(function (a, b) { return b.id - a.id; }).slice(0, 200);
+  return Promise.resolve(rows);
+}
+function dbAdd(kind, data, status, reporter) {
+  if (state.mode === "cloud") {
+    return fetch(sbBase() + "records", { method: "POST", headers: sbH({ "Prefer": "return=representation" }), body: JSON.stringify({ board: BOARD, kind: kind, data: data, status: status, reporter: reporter }) })
+      .then(function (r) { if (!r.ok) throw new Error("送出失敗（" + r.status + "）"); return r.json(); })
+      .then(function (a) { return Array.isArray(a) ? a[0] : a; });
   }
-
-  /* ---------- QR ---------- */
-  function baseUrl() { return location.href.split("#")[0].split("?")[0]; }
-  function renderQr() {
-    var box = $("qrImg"), url = state.qrTab === 1 ? baseUrl() : baseUrl() + "?view=input";
-    $("qrT1").className = state.qrTab === 1 ? "on" : "";
-    $("qrT2").className = state.qrTab === 2 ? "on" : "";
-    if (!(SUPPORTS_HTTP || IS_FILE)) {
-      box.innerHTML = ""; $("qrUrl").textContent = "";
-      $("qrTip").textContent = "請用電腦的瀏覽器打開 index.html 再按 QR";
-      return;
-    }
-    try {
-      var q = qrcode(0, "M"); q.addData(url); q.make();
-      var n = q.getModuleCount(), p = "";
-      for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) p += "M" + c + " " + r + "h1v1h-1z";
-      box.innerHTML = '<svg viewBox="-2 -2 ' + (n + 4) + " " + (n + 4) + '" shape-rendering="crispEdges"><rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path d="' + p + '" fill="#000"/></svg>';
-    } catch (e) { box.textContent = "QR 元件載入失敗（需要網路）"; }
-    $("qrUrl").textContent = url;
-    $("qrTip").textContent = MODE[state.mode].tip;
+  const all = localAll(), iso = new Date().toISOString();
+  const row = { id: all.reduce(function (m, x) { return Math.max(m, x.id); }, 0) + 1, board: BOARD, kind: kind, data: data, status: status, reporter: reporter, created_at: iso, updated_at: iso };
+  all.push(row); sSet(KEY, JSON.stringify(all));
+  return Promise.resolve(row);
+}
+function dbPatch(id, data, status) {
+  const iso = new Date().toISOString();
+  if (state.mode === "cloud") {
+    return fetch(sbBase() + "records?id=eq." + encodeURIComponent(id) + "&board=eq." + encodeURIComponent(BOARD), { method: "PATCH", headers: sbH({ "Prefer": "return=minimal" }), body: JSON.stringify({ data: data, status: status, updated_at: iso }) })
+      .then(function (r) { if (!r.ok) throw new Error("送出失敗（" + r.status + "）"); });
   }
+  const all = localAll();
+  all.forEach(function (x) { if (x.id === id) { x.data = data; x.status = status; x.updated_at = iso; } });
+  sSet(KEY, JSON.stringify(all));
+  return Promise.resolve();
+}
+/* 寫入時先更新畫面（樂觀更新），失敗就還原 */
+function writeRec(rec, patchData, status) {
+  const old = { data: rec.data, status: rec.status, updated_at: rec.updated_at };
+  const nd = Object.assign({}, rec.data, patchData);
+  state.writeSeq++; state.pending++;
+  const iso = new Date().toISOString();
+  rec.data = nd; rec.status = status; rec.updated_at = iso;
+  state.orders.concat(state.players, state.round ? [state.round] : []).forEach(function (x) { if (x !== rec && String(x.id) === String(rec.id)) { x.data = nd; x.status = status; x.updated_at = iso; } });
+  renderAll();
+  return dbPatch(rec.id, nd, status).catch(function (e) {
+    rec.data = old.data; rec.status = old.status; rec.updated_at = old.updated_at;
+    toast("送出失敗，請再試一次", "bad"); renderAll();
+  }).then(function () { state.pending--; });
+}
 
-  /* ---------- 自動換新版 ---------- */
-  var updating = false;
-  function checkUpdate() {
-    if (state.mode === "local" || updating) return;
-    Promise.all([
-      fetch("index.html?vcheck=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).catch(function () { return ""; }),
-      fetch("config.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).catch(function () { return ""; })
-    ]).then(function (a) {
-      var m = /APP_VERSION\s*=\s*"([^"]*)"/.exec(a[0]);
-      var newV = m ? m[1] : APP_VERSION;
-      var cfgChanged = a[1].trim() !== cfgText0.trim();
-      if (newV !== APP_VERSION || cfgChanged) {
-        updating = true;
-        $("banner").style.display = "block";
-        setTimeout(function () {
-          var tag = newV !== APP_VERSION ? newV : Date.now().toString(36);
-          location.href = baseUrl() + "?v=" + encodeURIComponent(tag) + (state.view === "input" ? "&view=input" : "");
-        }, 3000);
+function load() {
+  if (state.pending > 0) return Promise.resolve();
+  const seq = state.writeSeq;
+  return Promise.all([dbList("round"), dbList("player"), dbList("order")]).then(function (a) {
+    if (seq !== state.writeSeq || state.pending > 0) return;   // 讀的途中有人寫入，這次作廢
+    const rounds = a[0].filter(function (r) { return r.status !== "已刪除"; });
+    state.round = rounds[0] || null;
+    const seen = {};
+    state.players = a[1].filter(function (p) { return p.status !== "已刪除"; }).filter(function (p) {
+      const k = p.data.team + "|" + p.data.name; if (seen[k]) return false; seen[k] = 1; return true;
+    });
+    state.orders = a[2].filter(function (o) { return o.status !== "已刪除"; });
+    state.err = ""; state.updated = new Date();
+  }).catch(function (e) {
+    state.err = e && /^讀取失敗/.test(e.message) ? e.message : "連不上資料庫";
+  }).then(renderAll);
+}
+
+/* ---------- 亂數與訂單內容（每支手機算出一樣的結果） ---------- */
+function rng(seed) {
+  let h = 1779033703 ^ seed.length;
+  for (let i = 0; i < seed.length; i++) { h = Math.imul(h ^ seed.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+  return function () {
+    h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+}
+function seedKey(rid, team, no) { return rid + "|" + team + "|" + no; }
+function spec(rid, team, no) {
+  const r = rng(seedKey(rid, team, no));
+  const drink = DRINKS[Math.floor(r() * DRINKS.length)];
+  const qty = 1 + Math.floor(r() * 5), cold = r() < 0.5, cust = CUSTOMERS[Math.floor(r() * CUSTOMERS.length)];
+  return { rid: rid, team: team, no: no, drink: drink, qty: qty, cold: cold, cust: cust, size: qty <= 2 ? 2 : (qty <= 4 ? 4 : 6), code: team.toUpperCase() + "-" + (no < 10 ? "00" : (no < 100 ? "0" : "")) + no };
+}
+function specOf(o) { return spec(o.data.roundId, o.data.team, o.data.no); }
+function readings(sp, acc, tries) {
+  const r = rng(seedKey(sp.rid, sp.team, sp.no) + "|q|" + tries);
+  const f = (0.5 + (1 - acc) * 2.4) / (1 + 0.7 * (tries - 1)) * 1.25;
+  const defs = [
+    { n: "糖度", u: "°Bx", t: sp.drink.brix[0], tol: sp.drink.brix[1], dec: 1 },
+    { n: "容量", u: "ml", t: sp.drink.ml[0], tol: sp.drink.ml[1], dec: 0 },
+    { n: "溫度", u: "°C", t: sp.cold ? 5 : 25, tol: sp.cold ? 2 : 3, dec: 1 }
+  ];
+  const rows = defs.map(function (m) {
+    const v = +(m.t + (r() * 2 - 1) * m.tol * f).toFixed(m.dec);
+    const lo = +(m.t - m.tol).toFixed(m.dec), hi = +(m.t + m.tol).toFixed(m.dec);
+    return { n: m.n, u: m.u, t: m.t, tol: m.tol, dec: m.dec, v: v, lo: lo, hi: hi, ok: v >= lo && v <= hi };
+  });
+  return { rows: rows, ok: rows.every(function (x) { return x.ok; }) };
+}
+function calcScore(d, qty) {
+  let s = 50 + 30 * qty;
+  s -= 10 * (d.returns || 0); s -= 5 * (d.wrongBox || 0); s -= 8 * (d.goodRejected || 0);
+  if (d.defectShipped) s -= 60;
+  return Math.max(10, s);
+}
+
+/* ---------- 隊伍狀態 ---------- */
+function phase() {
+  const r = state.round; if (!r) return "none";
+  const d = r.data; if (!d.startAt) return "lobby";
+  const n = nowMs();
+  if (n < d.startAt) return "countdown";
+  if ((d.endedAt && n >= d.endedAt) || n >= d.startAt + d.durationSec * 1000) return "ended";
+  return "running";
+}
+function teamOrders(tid) {
+  const rid = state.round && state.round.id, m = {};
+  state.orders.forEach(function (o) {
+    if (o.data.roundId !== rid || o.data.team !== tid) return;
+    const k = o.data.no;
+    if (!m[k] || o.created_at < m[k].created_at) m[k] = o;   // 同一單號有重複時，以最早的為準
+  });
+  return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.data.no - b.data.no; });
+}
+function teamCtx(tid) {
+  const os = teamOrders(tid), cur = os[os.length - 1];
+  if (!cur || cur.data.stage === "完成") return { no: (cur ? cur.data.no : 0) + 1, cur: null, last: cur || null, stage: "待接單" };
+  return { no: cur.data.no, cur: cur, last: cur, stage: cur.data.stage };
+}
+function teamStats(tid) {
+  let score = 0, cups = 0, done = 0, clean = 0;
+  teamOrders(tid).forEach(function (o) {
+    const d = o.data;
+    if (d.stage === "完成") { done++; cups += specOf(o).qty; score += d.score || 0; if (!d.returns && !d.defectShipped) clean++; }
+  });
+  return { score: score, cups: cups, done: done, yield: done ? Math.round(clean / done * 100) : null, ctx: teamCtx(tid) };
+}
+function ranking() {
+  return TEAMS.filter(function (t) { return state.players.some(function (p) { return p.data.team === t.id; }) || teamOrders(t.id).length; })
+    .map(function (t) { return { t: t, s: teamStats(t.id) }; })
+    .sort(function (a, b) { return b.s.score - a.s.score || b.s.cups - a.s.cups; });
+}
+
+/* ---------- 小工具：提示、彩帶、抖動 ---------- */
+function toast(msg, cls) {
+  const d = document.createElement("div"); d.className = "toast " + (cls || ""); d.textContent = msg;
+  $("toasts").appendChild(d); setTimeout(function () { d.remove(); }, 2800);
+  if (cls === "bad") { try { navigator.vibrate && navigator.vibrate(120); } catch (e) {} }
+}
+function shake(el) { if (!el) return; el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); setTimeout(function () { el.classList.remove("shake"); }, 450); }
+function confetti(ms) {
+  ms = ms || 3500;
+  const c = document.createElement("canvas"); c.className = "confetti"; c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
+  const g = c.getContext("2d"), cols = ["#ff6b35", "#ffb703", "#14b8a6", "#e91e8c", "#1e88e5", "#ffffff"];
+  const ps = []; for (let i = 0; i < 140; i++) ps.push({ x: Math.random() * c.width, y: -20 - Math.random() * c.height * 0.5, vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 4, s: 5 + Math.random() * 7, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, c: cols[i % cols.length] });
+  const t0 = performance.now();
+  (function f(t) {
+    g.clearRect(0, 0, c.width, c.height);
+    ps.forEach(function (p) { p.x += p.vx; p.y += p.vy; p.r += p.vr; g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * 0.6); g.restore(); });
+    if (t - t0 < ms) requestAnimationFrame(f); else c.remove();
+  })(t0);
+}
+/* 杯子／瓶身的液體（有波浪動畫）：layers = [{c:顏色, u:格數}]，cap = 滿杯格數 */
+function liquidSVG(layers, cap, w, h, id) {
+  let y = h, out = "";
+  layers.forEach(function (l) {
+    const hh = (l.u / cap) * (h - 10); y -= hh;
+    out += '<g><rect x="0" y="' + y.toFixed(1) + '" width="' + w + '" height="' + (hh + 1).toFixed(1) + '" fill="' + l.c + '"/><path class="wv" d="M0 ' + y.toFixed(1) + ' q15 -8 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 v6 h-270z" fill="' + l.c + '" style="animation:wave 2s linear infinite"/></g>';
+  });
+  return '<svg viewBox="0 0 ' + w + " " + h + '" width="100%" height="100%" preserveAspectRatio="none"><defs><clipPath id="' + id + '"><rect width="' + w + '" height="' + h + '" rx="14"/></clipPath></defs><g clip-path="url(#' + id + ')">' + out + "</g></svg>";
+}
+function bottleSVG(sp, rd) {
+  const lines = rd.rows.map(function (x, i) { return '<text x="60" y="' + (150 + i * 17) + '" text-anchor="middle" font-size="13" font-weight="800" fill="#2b2140">' + x.n + " " + x.v.toFixed(x.dec) + x.u + "</text>"; }).join("");
+  return '<svg viewBox="0 0 120 250" width="150" height="208" style="display:block;margin:0 auto"><defs><clipPath id="bt"><path d="M42 40 h36 v22 q26 10 26 40 v118 q0 20 -20 20 h-48 q-20 0 -20 -20 v-118 q0 -30 26 -40z"/></clipPath></defs>' +
+    '<rect x="40" y="6" width="40" height="22" rx="6" fill="#ff6b35"/><rect x="44" y="26" width="32" height="14" fill="#ddd"/>' +
+    '<g clip-path="url(#bt)"><rect x="0" y="0" width="120" height="250" fill="#fff"/><g transform="translate(0,56)">' + liquidSVG([{ c: sp.drink.c, u: 1 }], 1, 120, 195, "bl2").replace(/<svg[^>]*>/, "").replace("</svg>", "") + '</g>' +
+    '<rect x="14" y="118" width="92" height="82" rx="8" fill="#fffffff0"/><text x="60" y="136" text-anchor="middle" font-size="14" font-weight="900" fill="#ff6b35">' + sp.drink.e + " " + sp.drink.n + "</text>" + lines + "</g>" +
+    '<path d="M42 40 h36 v22 q26 10 26 40 v118 q0 20 -20 20 h-48 q-20 0 -20 -20 v-118 q0 -30 26 -40z" fill="none" stroke="#8c7b96" stroke-width="4"/></svg>';
+}
+function cartonSVG(size, cold) {
+  const s = size === 2 ? 0.75 : size === 4 ? 0.9 : 1.05, w = 90 * s, h = 62 * s;
+  return '<svg viewBox="0 0 110 90" width="96" height="78"><g transform="translate(' + (55 - w / 2) + ',' + (84 - h) + ')"><rect width="' + w + '" height="' + h + '" rx="5" fill="#d4a373"/><rect y="0" width="' + w + '" height="' + (h * 0.22) + '" rx="5" fill="#e6b98a"/><rect x="' + (w / 2 - 6) + '" y="0" width="12" height="' + h + '" fill="#f4e3c8"/>' +
+    '<text x="' + (w / 4) + '" y="' + (h * 0.7) + '" text-anchor="middle" font-size="' + (13 * s) + '" font-weight="900" fill="#5c3b1e">' + size + "杯</text></g>" +
+    '<circle cx="92" cy="22" r="14" fill="' + (cold ? "#bfe9ff" : "#ffd9a0") + '"/><text x="92" y="28" text-anchor="middle" font-size="16">' + (cold ? "❄" : "☀") + "</text></svg>";
+}
+
+/* ---------- 畫面：頁籤 ---------- */
+function setView(v) {
+  state.view = v;
+  ["join", "station", "line", "host"].forEach(function (x) {
+    $("v-" + x).className = x === v ? "on" : "";
+    $("n" + x.charAt(0).toUpperCase() + x.slice(1)).className = x === v ? "on" : "";
+  });
+  
+  renderAll();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- 畫面：頂端 ---------- */
+const MODE = {
+  local: { cls: "mode-local", text: "💻 本機試玩：資料只在這台電腦，建議用「兼任全部」一人玩完整條線。", tip: "這是你電腦裡的檔案位置，手機掃了打不開。要放上網才行。" },
+  web: { cls: "mode-web", text: "🌐 單機模式：資料只存在這支手機，無法多人連線（尚未接雲端）。", tip: "大家都打得開；但現在資料只存在各自的手機，無法一起玩。" },
+  cloud: { cls: "mode-cloud", text: "🔄 已連線：全場同步（每 3 秒更新）。", tip: "掃了就能報到，全場玩家會同步在同一條生產線上。" }
+};
+function renderHead() {
+  const t = state.updated ? pad(state.updated.getHours()) + ":" + pad(state.updated.getMinutes()) + ":" + pad(state.updated.getSeconds()) : "--:--:--";
+  $("meta").textContent = "更新 " + t + "｜第 " + APP_VERSION + " 版";
+  const md = MODE[state.mode], bar = $("modebar");
+  bar.className = md.cls; bar.textContent = md.text + (state.err ? "　⚠️ " + state.err : "");
+}
+let lastCd = null;
+function tick() {
+  const ph = phase(), r = state.round, tb = $("timerbar");
+  let a = "", b = "", pct = 0, low = false;
+  if (ph === "none") a = "尚未開新一輪（等主持人）";
+  else if (ph === "lobby") a = "🎪 已開新一輪，等待主持人開賽";
+  else if (ph === "countdown") a = "🚦 即將開賽！";
+  else if (ph === "running") {
+    const end = r.data.endedAt ? Math.min(r.data.endedAt, r.data.startAt + r.data.durationSec * 1000) : r.data.startAt + r.data.durationSec * 1000;
+    const left = Math.max(0, Math.ceil((end - nowMs()) / 1000));
+    a = "⏱ 剩 " + pad(Math.floor(left / 60)) + ":" + pad(left % 60); b = "比賽進行中";
+    pct = Math.max(0, Math.min(100, (end - nowMs()) / (r.data.durationSec * 1000) * 100)); low = left <= 30;
+  } else a = "🏁 比賽結束";
+  $("tt1").textContent = a; $("tt2").textContent = b; $("timerFill").style.width = pct + "%"; tb.className = low ? "low" : "";
+  /* 倒數動畫 */
+  const cd = $("cd");
+  if (ph === "countdown") {
+    const n = Math.ceil((r.data.startAt - nowMs()) / 1000);
+    if (n !== lastCd) { lastCd = n; cd.className = ""; cd.style.display = "flex"; cd.innerHTML = "<span>" + n + "</span>"; }
+  } else if (ph === "running" && lastCd !== null && nowMs() - r.data.startAt < 900) {
+    if (lastCd !== 0) { lastCd = 0; cd.className = "go"; cd.style.display = "flex"; cd.innerHTML = "<span>GO!</span>"; }
+  } else if (lastCd !== null && ph !== "countdown") { lastCd = null; cd.style.display = "none"; }
+  renderStation();
+  if (state.view === "line") renderLine();
+}
+
+/* ---------- 畫面：報到 ---------- */
+let pickTeam = "t1", pickRole = "order";
+function buildJoin() {
+  $("teamPick").innerHTML = TEAMS.map(function (t) { return '<button type="button" class="pick" data-t="' + t.id + '"><span class="ic">' + t.e + "</span>" + t.name + "</button>"; }).join("");
+  $("rolePick").innerHTML = ROLES.map(function (r) { return '<button type="button" class="pick" data-r="' + r.id + '"><span class="ic">' + r.e + "</span>" + r.name + (r.id === "all" ? "<br><small>人不夠／單機試玩</small>" : "") + "</button>"; }).join("");
+  $("teamPick").onclick = function (e) { const b = e.target.closest("[data-t]"); if (b) { pickTeam = b.dataset.t; markPicks(); } };
+  $("rolePick").onclick = function (e) { const b = e.target.closest("[data-r]"); if (b) { pickRole = b.dataset.r; markPicks(); } };
+  if (state.me) { pickTeam = state.me.team; pickRole = state.me.role; $("pName").value = state.me.name; }
+  markPicks();
+}
+function markPicks() {
+  Array.prototype.forEach.call($("teamPick").children, function (b) { b.className = "pick" + (b.dataset.t === pickTeam ? " on" : ""); });
+  Array.prototype.forEach.call($("rolePick").children, function (b) { b.className = "pick" + (b.dataset.r === pickRole ? " on" : ""); });
+}
+function missingRoles(tid) {
+  const ps = state.players.filter(function (p) { return p.data.team === tid; });
+  if (ps.some(function (p) { return p.data.role === "all"; })) return [];
+  return ROLES.filter(function (r) { return r.id !== "all" && !ps.some(function (p) { return p.data.role === r.id; }); });
+}
+function renderRoster(targetId, withDel) {
+  const el = $(targetId); let html = "";
+  TEAMS.forEach(function (t) {
+    const ps = state.players.filter(function (p) { return p.data.team === t.id; });
+    if (!ps.length) return;
+    const miss = missingRoles(t.id);
+    html += '<div class="t" style="--tc:' + t.color + '"><b>' + t.e + " " + t.name + "（" + ps.length + " 人）</b><br>" +
+      ps.map(function (p) { return '<span class="chip">' + esc(p.data.name) + "·" + ROLE(p.data.role).name + (withDel ? ' <a href="#" data-del="' + p.id + '" style="color:#e5383b">移除</a>' : "") + "</span>"; }).join("") +
+      (miss.length ? '<div class="miss">缺：' + miss.map(function (r) { return r.name; }).join("、") + "</div>" : "") + "</div>";
+  });
+  el.innerHTML = html || '<div class="empty">還沒有人報到</div>';
+}
+function join() {
+  const name = $("pName").value.trim(), msg = $("joinMsg");
+  msg.className = "hint bad";
+  if (!name) { msg.textContent = "請填你的名字。"; return; }
+  const data = { name: name, team: pickTeam, role: pickRole };
+  $("joinBtn").disabled = true;
+  const mine = state.me && state.players.filter(function (p) { return String(p.id) === String(state.me.id); })[0];
+  const job = mine ? writeRec(mine, data, "在線").then(function () { return mine; }) : dbAdd("player", data, "在線", name).then(function (row) { state.players.unshift(row); return row; });
+  Promise.resolve(job).then(function (row) {
+    state.me = { id: row.id, name: name, team: pickTeam, role: pickRole }; sSet(MEKEY, JSON.stringify(state.me));
+    msg.className = "hint good"; msg.textContent = "報到完成！";
+    toast("報到完成：" + TEAM(pickTeam).name + "・" + ROLE(pickRole).name, "good");
+    $("joinBtn").disabled = false; setView("station");
+  }).catch(function (e) { msg.textContent = "報到失敗：" + e.message; $("joinBtn").disabled = false; });
+}
+
+/* ---------- 畫面：我的工站 ---------- */
+let skey = "", cleanups = [];
+function cleanAll() { cleanups.forEach(function (f) { try { f(); } catch (e) {} }); cleanups = []; }
+function whoBar(me, eff) {
+  const t = TEAM(me.team), r = ROLE(eff);
+  return '<div class="who-bar" style="--tc:' + t.color + '"><b>' + t.e + " " + t.name + "</b><span>" + r.e + " " + r.name + (me.role === "all" ? "（兼任）" : "") + '</span><a href="#" id="chgRole">換職位</a></div>';
+}
+function renderStation() {
+  const box = $("station"), me = state.me, ph = phase();
+  let ctx = null, eff = null, key = "noMe";
+  if (me) {
+    ctx = teamCtx(me.team); eff = me.role === "all" ? STAGE_ROLE[ctx.stage] : me.role;
+    key = [ph, state.round && state.round.id, me.team, me.role, ctx.no, ctx.stage, ctx.cur ? ctx.cur.data.returns : 0].join("|");
+  }
+  if (key === skey) return;
+  skey = key; cleanAll();
+  if (!me) { box.innerHTML = '<div class="panel empty">先到「🪪 報到」選組別和職位，才能進入你的工站。</div>'; return; }
+  const bar = whoBar(me, eff);
+  const bind = function () { const a = $("chgRole"); if (a) a.onclick = function (e) { e.preventDefault(); setView("join"); }; };
+  if (ph === "none" || ph === "lobby") {
+    box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">' + ROLE(eff).e + "</div><h2>" + (ph === "none" ? "等主持人開新一輪" : "報到完成，等待開賽") + '</h2><p>你是「' + ROLE(me.role).name + '」。開賽倒數時畫面會自動跳出，準備好你的手指！</p><div class="beltline"><div class="conv"></div><div class="bot">🧋</div></div></div>';
+    bind(); return;
+  }
+  if (ph === "countdown") { box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">🚦</div><h2>準備開賽！</h2><p>各就各位。</p></div>'; bind(); return; }
+  if (ph === "ended") {
+    const st = teamStats(me.team);
+    box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">🏁</div><h2>比賽結束</h2><p>你們組完成 <b>' + st.done + "</b> 單、<b>" + st.cups + "</b> 杯，總分 <b>" + st.score + "</b>。<br>到「🏭 工廠總覽」看排名，等主持人宣布冠軍！</p></div>";
+    bind(); return;
+  }
+  /* 比賽進行中 */
+  if (eff === STAGE_ROLE[ctx.stage]) {
+    box.innerHTML = bar + '<div id="stBody"></div>'; bind();
+    const body = $("stBody");
+    if (ctx.stage === "待接單") viewOrder(body, me, ctx);
+    else if (ctx.stage === "備料") viewPrep(body, me, ctx.cur);
+    else if (ctx.stage === "調飲") viewMix(body, me, ctx.cur);
+    else if (ctx.stage === "品檢") viewQc(body, me, ctx.cur);
+    else viewShip(body, me, ctx.cur);
+    return;
+  }
+  const sIdx = STAGES.indexOf(ctx.stage), rIdx = ROLE_IDX[eff];
+  const where = ctx.stage === "待接單" ? "接單站（等換單確認）" : ctx.stage + "站";
+  let title, sub;
+  if (eff === "order") { title = "訂單進行中"; sub = "接單只在「換單」時需要你確認。目前訂單在 " + where + "，做完下一張單會叫你。"; }
+  else if (rIdx < sIdx) { title = "✔ 你這一站做完了"; sub = "訂單已交棒，現在在 " + where + "。等下一張單！"; }
+  else { title = "等待上一站送來…"; sub = "訂單目前在 " + where + "。你的工站會自動亮起。"; }
+  box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">' + ROLE(eff).e + "</div><h2>" + title + "</h2><p>" + sub + '</p><div class="beltline"><div class="conv"></div><div class="bot">' + (ctx.cur ? specOf(ctx.cur).drink.e : "🧋") + "</div></div></div>";
+  bind();
+}
+
+/* —— 接單 —— */
+function viewOrder(body, me, ctx) {
+  const rid = state.round.id, sp = spec(rid, me.team, ctx.no), rec = sp.drink.rec;
+  const recTxt = Object.keys(rec).map(function (k) { return ING[k].e + ING[k].n + "×" + rec[k]; }).join("　");
+  const order = Object.keys(rec).map(function (k) { return ING[k].n; }).join(" → ");
+  const rd = [{ n: "糖度", v: sp.drink.brix[0], t: sp.drink.brix[1], u: "°Bx" }, { n: "容量", v: sp.drink.ml[0], t: sp.drink.ml[1], u: "ml" }, { n: "溫度", v: sp.cold ? 5 : 25, t: sp.cold ? 2 : 3, u: "°C" }]
+    .map(function (x) { return x.n + " " + (x.v - x.t) + "～" + (x.v + x.t) + x.u; }).join("　");
+  body.innerHTML = '<div class="ticket" id="ticket"><div class="new">NEW</div><div class="dr">' + sp.drink.e + '</div><div class="nm">' + sp.drink.n + " × " + sp.qty + ' 杯</div>' +
+    '<div class="sub">訂單 ' + sp.code + "｜客戶：" + esc(sp.cust) + "｜" + (sp.cold ? "❄ 冷藏" : "☀ 常溫") + "</div>" +
+    '<div class="disp"><span class="di">🧪</span><div><b>派送到【備料】</b>' + recTxt + '</div></div>' +
+    '<div class="disp"><span class="di">🍹</span><div><b>派送到【調飲】</b>加料順序：' + order + '</div></div>' +
+    '<div class="disp"><span class="di">🔍</span><div><b>派送到【品檢】</b>' + rd + '</div></div>' +
+    '<div class="disp"><span class="di">📦</span><div><b>派送到【包裝出貨】</b>' + sp.size + " 杯裝紙箱・" + (sp.cold ? "冷藏" : "常溫") + "</div></div></div>" +
+    '<button class="big" id="okOrder" type="button">✅ 確認訂單，派送到各工作區</button><div class="hint">換單時才需要你確認；確認後各站會同時亮起。</div>';
+  $("okOrder").onclick = function () {
+    $("okOrder").disabled = true; $("ticket").classList.add("dispatching");
+    setTimeout(function () {
+      state.writeSeq++; state.pending++;
+      const data = { roundId: rid, team: me.team, no: ctx.no, stage: "備料", returns: 0, wrongBox: 0, goodRejected: 0, defectShipped: false, prep: null, mix: null, score: 0 };
+      dbAdd("order", data, "備料中", me.name).then(function (row) { state.orders.unshift(row); toast("已派單：" + sp.code, "good"); })
+        .catch(function () { toast("派單失敗，請再按一次", "bad"); skey = ""; })
+        .then(function () { state.pending--; skey = ""; renderAll(); });
+    }, 950);
+  };
+}
+
+/* —— 備料：拖曳原料到量杯 —— */
+function makeDrag(btn, ghostHtml, ghostColor, onDrop) {
+  btn.addEventListener("pointerdown", function (e) {
+    if (e.button > 0) return;
+    const sx = e.clientX, sy = e.clientY; let ghost = null, moved = false;
+    const mv = function (ev) {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) { moved = true; ghost = document.createElement("div"); ghost.className = "ghost"; ghost.style.background = ghostColor; ghost.innerHTML = ghostHtml; document.body.appendChild(ghost); }
+      if (ghost) { ghost.style.left = ev.clientX + "px"; ghost.style.top = ev.clientY + "px"; }
+    };
+    const up = function (ev) {
+      window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+      if (ghost) ghost.remove();
+      if (!moved) onDrop(true); else onDrop(false, ev.clientX, ev.clientY);
+    };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  });
+}
+function viewPrep(body, me, o) {
+  const sp = specOf(o), need = sp.drink.rec, pours = [], CAP = 10;
+  body.innerHTML = '<div class="panel"><h3>🧪 備料站　<small>' + sp.code + "：" + sp.drink.e + sp.drink.n + '（一批可做 ' + sp.qty + ' 杯）</small></h3><div class="need" id="need"></div>' +
+    '<div class="prepRow"><div class="cupWrap"><div class="cup" id="cup"><div class="marks"></div><div class="layers" id="layers"></div></div><div class="cupcap">量杯（拖進來）</div></div>' +
+    '<div class="shelf" id="shelf">' + Object.keys(ING).map(function (k) { return '<button type="button" class="ing" data-k="' + k + '"><span class="ib" style="background:' + ING[k].c + '">' + ING[k].e + "</span>" + ING[k].n + "</button>"; }).join("") + "</div></div>" +
+    '<div class="row2"><button class="sm" id="undo" type="button">↩ 撤回一格</button><button class="sm" id="clr" type="button">🗑 倒掉重來</button></div>' +
+    '<button class="big" id="sendPrep" type="button" disabled>送至調飲站 ▶</button><div class="hint" id="hint">拖曳原料到量杯，或直接點一下，每次倒 1 格。</div></div>';
+  function counts() { const c = {}; pours.forEach(function (k) { c[k] = (c[k] || 0) + 1; }); return c; }
+  function exact() { const c = counts(); return Object.keys(need).every(function (k) { return c[k] === need[k]; }) && Object.keys(c).every(function (k) { return need[k]; }); }
+  function draw(anim) {
+    const c = counts();
+    let html = Object.keys(need).map(function (k) { const v = c[k] || 0, cl = v === need[k] ? "ok" : (v > need[k] ? "over" : ""); return '<span class="n ' + cl + '">' + ING[k].e + ING[k].n + " " + v + "/" + need[k] + "</span>"; }).join("");
+    Object.keys(c).forEach(function (k) { if (!need[k]) html += '<span class="n over">' + ING[k].e + ING[k].n + " " + c[k] + "／不需要</span>"; });
+    $("need").innerHTML = html;
+    const runs = []; pours.forEach(function (k) { const l = runs[runs.length - 1]; if (l && l.k === k) l.u++; else runs.push({ k: k, u: 1 }); });
+    $("layers").innerHTML = runs.map(function (r, i) { return '<div class="layer" style="height:' + (r.u / CAP * 100) + "%;background:" + ING[r.k].c + '"' + (anim && i === runs.length - 1 ? "" : ' data-n="1"') + "></div>"; }).join("");
+    $("sendPrep").disabled = !exact();
+    if (exact()) { $("hint").className = "hint good"; $("hint").textContent = "份量剛剛好！可以送去調飲站了。"; }
+  }
+  function pour(k) {
+    if (pours.length >= CAP) { shake($("cup")); toast("量杯滿了！先倒掉重來", "bad"); return; }
+    pours.push(k); $("hint").className = "hint"; $("hint").textContent = ""; draw(true);
+  }
+  Array.prototype.forEach.call($("shelf").children, function (b) {
+    const k = b.dataset.k;
+    makeDrag(b, ING[k].e, ING[k].c, function (tap, x, y) {
+      if (tap) return pour(k);
+      const r = $("cup").getBoundingClientRect();
+      if (x > r.left - 24 && x < r.right + 24 && y > r.top - 24 && y < r.bottom + 24) pour(k);
+      else toast("要拖進量杯裡喔", "bad");
+    });
+  });
+  $("undo").onclick = function () { pours.pop(); draw(false); };
+  $("clr").onclick = function () { pours.length = 0; $("hint").className = "hint"; $("hint").textContent = ""; draw(false); };
+  $("sendPrep").onclick = function () {
+    if (!exact()) { shake($("need")); return; }
+    $("sendPrep").disabled = true;
+    writeRec(o, { prep: { amounts: counts() }, stage: "調飲" }, "調飲中").then(function () { toast("原料已送到調飲站 🧪→🍹", "good"); });
+  };
+  draw(false);
+}
+
+/* —— 調飲：用送達的原料製作，再搖勻 —— */
+function viewMix(body, me, o) {
+  const sp = specOf(o), keys = Object.keys(sp.drink.rec), amounts = (o.data.prep && o.data.prep.amounts) || sp.drink.rec;
+  const total = keys.reduce(function (s, k) { return s + (amounts[k] || 0); }, 0) || 1;
+  let step = 0; const layers = []; const hits = []; let cur = 0.5, raf = 0, t0 = 0;
+  const retry = o.data.returns > 0;
+  body.innerHTML = '<div class="panel"><h3>🍹 調飲站　<small>' + sp.code + "：" + sp.drink.e + sp.drink.n + "</small></h3>" +
+    (retry ? '<div class="hint bad">⚠ 品檢退回，重新調製這一批！</div>' : "") +
+    '<div style="font-weight:800;font-size:14px">已送達原料：</div><div class="need">' + keys.map(function (k) { return '<span class="n ok">' + ING[k].e + ING[k].n + "×" + amounts[k] + "</span>"; }).join("") + "</div>" +
+    '<div class="steps" id="steps"></div><div class="shaker" id="shaker"></div><div id="act"></div><div class="hint" id="hint"></div></div>';
+  function drawShaker() { $("shaker").innerHTML = '<div style="position:absolute;inset:0;border:4px solid #8c7b96;border-radius:12px 12px 30px 30px;background:#fffdfa;overflow:hidden">' + liquidSVG(layers, total, 120, 180, "sk") + '</div><div style="position:absolute;left:-4px;right:-4px;top:-10px;height:14px;border-radius:8px;background:#8c7b96"></div>'; }
+  function drawSteps() { $("steps").innerHTML = keys.map(function (k, i) { return '<span class="s ' + (i < step ? "done" : (i === step ? "now" : "")) + '" data-k="' + k + '">' + (i + 1) + "." + ING[k].e + ING[k].n + "×" + amounts[k] + "</span>"; }).join(""); }
+  function pourPhase() {
+    $("act").innerHTML = '<div class="grid g3" id="pbtns">' + keys.map(function (k) { return '<button type="button" class="ing" data-k="' + k + '" style="touch-action:manipulation"><span class="ib" style="background:' + ING[k].c + '">' + ING[k].e + "</span>倒入 " + ING[k].n + "</button>"; }).join("") + "</div>";
+    $("pbtns").onclick = function (e) {
+      const b = e.target.closest("[data-k]"); if (!b) return; const k = b.dataset.k;
+      if (k === keys[step]) { layers.push({ c: ING[k].c, u: amounts[k] }); step++; drawShaker(); drawSteps(); $("hint").textContent = ""; if (step >= keys.length) shakePhase(); }
+      else { shake(b); $("hint").className = "hint bad"; $("hint").textContent = "順序不對！現在要先加「" + ING[keys[step]].n + "」。"; }
+    };
+    drawShaker(); drawSteps();
+  }
+  function shakePhase() {
+    drawSteps();
+    $("act").innerHTML = '<div style="text-align:center;font-weight:800">蓋上杯蓋！綠色區塊時按「搖！」，共 3 下</div><div class="meter"><div class="zone"></div><div class="mk" id="mk"></div></div><div class="shots" id="shots">○ ○ ○</div><button class="big" id="shakeBtn" type="button">🫨 搖！</button>';
+    const spd = [0.9, 1.2, 1.5]; t0 = performance.now();
+    const loop = function (now) { const x = ((now - t0) / 1000 * spd[Math.min(hits.length, 2)]) % 2; cur = x < 1 ? x : 2 - x; const mk = $("mk"); if (mk) mk.style.left = cur * 100 + "%"; raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop); cleanups.push(function () { cancelAnimationFrame(raf); });
+    $("shakeBtn").addEventListener("pointerdown", function (e) {
+      e.preventDefault(); if (hits.length >= 3) return;
+      const c = Math.max(0, 1 - Math.abs(cur - 0.5) / 0.5); hits.push(c);
+      $("shots").textContent = [0, 1, 2].map(function (i) { return i < hits.length ? (hits[i] > 0.8 ? "⭐" : (hits[i] > 0.5 ? "👍" : "💦")) : "○"; }).join(" ");
+      shake($("shaker")); $("hint").className = "hint " + (c > 0.8 ? "good" : (c > 0.5 ? "" : "bad")); $("hint").textContent = c > 0.8 ? "搖得漂亮！" : (c > 0.5 ? "還行，再準一點" : "偏掉了～");
+      if (hits.length === 3) {
+        cancelAnimationFrame(raf);
+        const acc = hits.reduce(function (s, v) { return s + v; }, 0) / 3;
+        $("act").innerHTML = '<div style="text-align:center;font-size:20px;font-weight:900;margin:8px 0">搖勻品質 ' + Math.round(acc * 100) + '%</div><button class="big green" id="sendMix" type="button">送入待檢區 ▶</button>';
+        $("sendMix").onclick = function () {
+          $("sendMix").disabled = true;
+          writeRec(o, { mix: { acc: +acc.toFixed(3), tries: (o.data.returns || 0) + 1 }, stage: "品檢" }, "品檢中").then(function () { toast("成品送入待檢區 🍹→🔍", "good"); });
+        };
       }
     });
   }
+  pourPhase();
+}
 
-  /* ---------- iOS 主畫面圖示 ---------- */
-  function touchIcon() {
-    try {
-      var c = document.createElement("canvas"); c.width = c.height = 180;
-      var g = c.getContext("2d");
-      g.fillStyle = "#0b2a5b"; g.fillRect(0, 0, 180, 180);
-      g.fillStyle = "#fff"; g.font = "bold 110px 'Microsoft JhengHei','Noto Sans TC',sans-serif";
-      g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(COMPANY.charAt(0), 90, 96);
-      var l = document.createElement("link"); l.rel = "apple-touch-icon"; l.href = c.toDataURL("image/png");
-      document.head.appendChild(l);
-    } catch (e) {}
+/* —— 品檢：看瓶子上的檢測值與合格範圍 —— */
+function viewQc(body, me, o) {
+  const sp = specOf(o), d = o.data, mix = d.mix || { acc: 0.8, tries: 1 }, rd = readings(sp, mix.acc, mix.tries);
+  const gauges = rd.rows.map(function (x) {
+    const lo = x.t - x.tol * 2, span = x.tol * 4, pct = function (v) { return Math.max(0, Math.min(100, (v - lo) / span * 100)); };
+    return '<div class="gauge"><div class="gl"><span>' + x.n + "　" + x.v.toFixed(x.dec) + x.u + "</span><span>合格 " + x.lo.toFixed(x.dec) + "～" + x.hi.toFixed(x.dec) + x.u + '</span></div><div class="gt"><div class="gb" style="left:' + pct(x.lo) + "%;width:" + (pct(x.hi) - pct(x.lo)) + '%"></div><div class="gm" style="left:' + pct(x.v) + '%"></div></div></div>';
+  }).join("");
+  body.innerHTML = '<div class="panel qcwrap" id="qcp"><h3>🔍 品檢站　<small>' + sp.code + "（第 " + mix.tries + " 次送檢）</small></h3>" + bottleSVG(sp, rd) +
+    '<div style="margin-top:8px">' + gauges + '</div><div class="hint" id="hint">對照瓶身數值與合格範圍：全部落在綠色範圍內才能放行。</div>' +
+    '<div class="row2"><button class="big green" id="pass" type="button">✅ 合格放行</button><button class="big red" id="fail" type="button">❌ 退回重做</button></div></div>';
+  let locked = false;
+  function decide(pass) {
+    if (locked) return; locked = true;
+    const wrong = pass ? !rd.ok : rd.ok;
+    const st = document.createElement("div"); st.className = "stamp"; st.style.color = pass ? "#2a9d55" : "#e5383b"; st.style.borderColor = pass ? "#2a9d55" : "#e5383b"; st.textContent = pass ? "合格" : "退回"; $("qcp").appendChild(st);
+    const bad = rd.rows.filter(function (x) { return !x.ok; }).map(function (x) { return x.n; }).join("、");
+    if (pass && !rd.ok) toast("⚠ 漏檢！" + bad + " 超出範圍，客訴風險 -60 分", "bad");
+    else if (!pass && rd.ok) toast("全部都合格，不該退回（-8 分）", "bad");
+    else toast(pass ? "判斷正確，放行！" : "判斷正確，不良品擋下！", "good");
+    setTimeout(function () {
+      if (pass) writeRec(o, { stage: "出貨", defectShipped: !rd.ok }, "出貨中");
+      else writeRec(o, { stage: "調飲", returns: (d.returns || 0) + 1, goodRejected: (d.goodRejected || 0) + (rd.ok ? 1 : 0) }, "退回調飲");
+    }, 900);
   }
+  $("pass").onclick = function () { decide(true); };
+  $("fail").onclick = function () { decide(false); };
+}
 
-  /* ---------- 啟動 ---------- */
-  function start() {
-    $("mSel").innerHTML = METRICS.map(function (m) { return '<option value="' + m.id + '">' + esc(m.name) + "（" + m.unit + "）</option>"; }).join("");
-    var nm = sGet("reporter"); if (nm) $("mWho").value = nm;
-    $("tabBoard").onclick = function () { setView("board"); };
-    $("tabInput").onclick = function () { setView("input"); };
-    $("sendBtn").onclick = send;
-    $("qrBtn").onclick = function () { state.qrTab = 1; renderQr(); $("qrBox").style.display = "flex"; };
-    $("closeQr").onclick = function () { $("qrBox").style.display = "none"; };
-    $("qrT1").onclick = function () { state.qrTab = 1; renderQr(); };
-    $("qrT2").onclick = function () { state.qrTab = 2; renderQr(); };
-    touchIcon();
+/* —— 包裝出貨：選對紙箱，修正前不能出貨 —— */
+function viewShip(body, me, o) {
+  const sp = specOf(o), opts = [];
+  [2, 4, 6].forEach(function (s) { [true, false].forEach(function (c) { opts.push({ s: s, c: c }); }); });
+  let sel = null, wrong = 0;
+  body.innerHTML = '<div class="panel"><h3>📦 包裝出貨　<small>' + sp.code + "</small></h3><div class=\"ticket\" style=\"padding:8px;margin-bottom:10px\"><div class=\"nm\" style=\"font-size:20px\">" + sp.drink.e + sp.drink.n + " × " + sp.qty + " 杯</div><div class=\"sub\" style=\"margin:0\">客戶：" + esc(sp.cust) + "｜" + (sp.cold ? "❄ 冷藏" : "☀ 常溫") + "</div></div>" +
+    '<div class="cartons" id="cartons">' + opts.map(function (x, i) { return '<button type="button" class="carton" data-i="' + i + '">' + cartonSVG(x.s, x.c) + "<br>" + x.s + " 杯裝・" + (x.c ? "冷藏" : "常溫") + "</button>"; }).join("") + "</div>" +
+    '<div class="hint" id="hint">依杯數與溫層，選一個正確的紙箱。</div><button class="big green" id="shipBtn" type="button" disabled>🚚 封箱出貨</button></div>';
+  function okOpt(x) { return x.s === sp.size && x.c === sp.cold; }
+  $("cartons").onclick = function (e) {
+    const b = e.target.closest("[data-i]"); if (!b) return; const x = opts[+b.dataset.i];
+    Array.prototype.forEach.call($("cartons").children, function (c) { c.className = "carton"; });
+    sel = x;
+    if (okOpt(x)) { b.className = "carton good"; $("hint").className = "hint good"; $("hint").textContent = "紙箱正確，可以出貨！"; $("shipBtn").disabled = false; }
+    else {
+      wrong++; b.className = "carton bad"; $("shipBtn").disabled = true;
+      const why = x.s < sp.qty ? "裝不下 " + sp.qty + " 杯" : (x.s - sp.qty >= 2 && x.s !== sp.size ? "太大了，會晃壞" : "尺寸不符");
+      $("hint").className = "hint bad"; $("hint").textContent = "❌ " + (x.c !== sp.cold ? "溫層不對（這單是" + (sp.cold ? "冷藏" : "常溫") + "）" : why) + "。修正前不能出貨！";
+      toast("紙箱選錯（-5 分），請修正", "bad");
+    }
+  };
+  $("shipBtn").onclick = function () {
+    if (!sel || !okOpt(sel)) return; $("shipBtn").disabled = true;
+    const tr = document.createElement("div"); tr.className = "truck"; tr.textContent = "🚚"; document.body.appendChild(tr); setTimeout(function () { tr.remove(); }, 1200);
+    const d2 = Object.assign({}, o.data, { wrongBox: (o.data.wrongBox || 0) + wrong }), score = calcScore(d2, sp.qty);
+    setTimeout(function () {
+      writeRec(o, { stage: "完成", wrongBox: d2.wrongBox, score: score, doneAt: new Date().toISOString() }, "已完成").then(function () { toast("🎉 出貨完成！+" + score + " 分", "good"); confetti(1800); });
+    }, 700);
+  };
+}
 
-    var q = ""; try { q = new URLSearchParams(location.search).get("view"); } catch (e) {}
-    var p = SUPPORTS_HTTP ? fetch("config.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) {
-      if (!r.ok) throw 0;
-      return r.text();
-    }).then(function (txt) {
-      var c = JSON.parse(txt);
-      if (c && c.supabaseUrl && c.supabaseKey) { state.cfg = c; state.mode = "cloud"; cfgText0 = txt; }
-      else state.mode = "web";
-    }).catch(function () { state.mode = "web"; }) : Promise.resolve(state.mode = "local");
-
-    p.then(function () {
-      setView(q === "input" ? "input" : "board");
-      renderHead();
-      return load();
-    }).then(function () {
-      setInterval(load, 10000);
-      if (state.mode !== "local") setInterval(checkUpdate, 30000);
+/* ---------- 畫面：工廠總覽 ---------- */
+let lastRank = null, seenAnn = {}, seenLucky = {};
+function whoAt(tid, role) {
+  const ps = state.players.filter(function (p) { return p.data.team === tid && (p.data.role === role); });
+  const all = state.players.filter(function (p) { return p.data.team === tid && p.data.role === "all"; });
+  const l = ps.length ? ps : all;
+  return l.length ? l.map(function (p) { return esc(p.data.name); }).join("、") : "缺人";
+}
+function renderLine() {
+  const ph = phase(), box = $("teams"), rk = ranking();
+  let top = "";
+  if (state.round && state.round.data.announced) top = '<button class="big" id="showPod" type="button">🏆 看頒獎典禮</button>';
+  $("lineTop").innerHTML = top; if ($("showPod")) $("showPod").onclick = function () { showPodium(); };
+  if (!rk.length) { box.innerHTML = '<div class="panel empty">還沒有隊伍。先到「報到」加入一組！</div>'; return; }
+  if (box.firstElementChild && box.firstElementChild.className === "panel empty") box.innerHTML = "";
+  const keep = {};
+  rk.forEach(function (x, i) {
+    const t = x.t, s = x.s, id = "tc-" + t.id; keep[id] = 1;
+    let card = $(id);
+    if (!card) {
+      card = document.createElement("div"); card.id = id; card.className = "tcard"; card.style.setProperty("--tc", t.color);
+      card.innerHTML = '<div class="th"><span class="rk"></span><b class="tn">' + t.e + " " + t.name + '</b><span class="sc"></span></div><div class="tsub"></div><div class="stations">' +
+        STAGES.map(function (st, j) { const r = ROLE(STAGE_ROLE[st]); return '<div class="st" data-i="' + j + '"><span class="ic">' + r.e + "</span>" + r.name + "<small></small></div>"; }).join("") +
+        '</div><div class="track"><div class="conv"></div><div class="bot">🧋</div></div><div class="tmsg"></div>';
+      box.appendChild(card);
+    }
+    card.style.order = i;
+    card.querySelector(".rk").textContent = ["🥇", "🥈", "🥉"][i] || (i + 1);
+    card.querySelector(".sc").textContent = s.score;
+    card.querySelector(".tsub").textContent = "完成 " + s.done + " 單・" + s.cups + " 杯・良率 " + (s.yield === null ? "--" : s.yield + "%");
+    const ctx = s.ctx, sIdx = STAGES.indexOf(ctx.stage);
+    const since = ctx.cur ? new Date(ctx.cur.updated_at || ctx.cur.created_at).getTime() : (ctx.last ? new Date(ctx.last.updated_at || ctx.last.created_at).getTime() : (state.round && state.round.data.startAt) || 0);
+    const stuckSec = Math.floor((nowMs() - since) / 1000), stuck = ph === "running" && stuckSec > 35;
+    Array.prototype.forEach.call(card.querySelectorAll(".st"), function (el, j) {
+      el.className = "st" + (ph !== "ended" && j === sIdx ? " on" : "") + (stuck && j === sIdx ? " stuck" : "");
+      el.querySelector("small").textContent = whoAt(t.id, STAGE_ROLE[STAGES[j]]);
     });
+    const bot = card.querySelector(".bot"), left = ((sIdx + 0.5) / 5 * 100);
+    const prev = bot.dataset.i === undefined ? sIdx : +bot.dataset.i;
+    bot.classList.toggle("snap", ctx.stage === "待接單" && prev > 0);
+    bot.dataset.i = sIdx; bot.style.left = left + "%";
+    bot.textContent = ctx.cur ? specOf(ctx.cur).drink.e : "🧋";
+    const msg = card.querySelector(".tmsg");
+    if (ph === "running") {
+      if (stuck) { msg.className = "tmsg bad"; msg.textContent = "⚠ " + ROLE(STAGE_ROLE[ctx.stage]).name + "站卡關 " + stuckSec + " 秒！"; }
+      else { msg.className = "tmsg"; msg.textContent = ctx.cur ? "訂單 " + specOf(ctx.cur).code + "・" + specOf(ctx.cur).drink.n + " ×" + specOf(ctx.cur).qty + "・" + ctx.stage + "站" + (ctx.cur.data.returns ? "（已退回 " + ctx.cur.data.returns + " 次）" : "") : "等待接單換單…"; }
+    } else { msg.className = "tmsg"; msg.textContent = ph === "ended" ? "比賽結束" : "等待開賽"; }
+  });
+  Array.prototype.slice.call(box.children).forEach(function (c) { if (c.id && !keep[c.id]) c.remove(); });
+  /* 排名變動提示 */
+  if (state.me && ph === "running") {
+    const pos = rk.map(function (x) { return x.t.id; }).indexOf(state.me.team);
+    if (lastRank !== null && pos > lastRank) toast("🚨 被超車！你們掉到第 " + (pos + 1) + " 名", "bad");
+    else if (lastRank !== null && pos < lastRank) toast("🔥 衝到第 " + (pos + 1) + " 名！", "good");
+    lastRank = pos;
+  } else lastRank = null;
+}
+
+/* ---------- 頒獎與幸運獎 ---------- */
+function showPodium() {
+  const rk = ranking().slice(0, 3); if (!rk.length) return;
+  const heights = [200, 150, 110], order = rk.length === 1 ? [0] : (rk.length === 2 ? [1, 0] : [1, 0, 2]);
+  const ov = document.createElement("div"); ov.className = "overlay";
+  ov.innerHTML = "<h2>🏆 冠軍出爐！</h2><div class=\"podium\">" + order.map(function (i) {
+    const x = rk[i]; return '<div class="c p' + (i + 1) + '"><div style="font-size:30px">' + ["🥇", "🥈", "🥉"][i] + "</div>" + x.t.e + " " + x.t.name + "<br>" + x.s.score + ' 分<div class="blk" style="height:' + heights[i] + "px;background:" + x.t.color + '">' + (i + 1) + "</div></div>";
+  }).join("") + '</div><button class="big" style="max-width:260px;margin-top:20px" type="button">關閉</button>';
+  ov.querySelector("button").onclick = function () { ov.remove(); };
+  document.body.appendChild(ov); setTimeout(function () { confetti(5000); }, 1300);
+}
+function showLucky(l) {
+  const names = state.players.map(function (p) { return p.data.name; }); if (!names.length) names.push(l.name);
+  const ov = document.createElement("div"); ov.className = "overlay";
+  ov.innerHTML = '<h2>🎁 幸運獎抽獎中…</h2><div class="lucky" id="lk">?</div><button class="big" style="max-width:260px;margin-top:20px" type="button">關閉</button>';
+  ov.querySelector("button").onclick = function () { ov.remove(); };
+  document.body.appendChild(ov);
+  let n = 0; const iv = setInterval(function () {
+    n++; const el = ov.querySelector("#lk"); if (!el) return clearInterval(iv);
+    if (n < 26) el.textContent = names[n % names.length];
+    else { clearInterval(iv); el.textContent = "🎉 " + l.name + "（" + TEAM(l.team).name + "）"; el.style.animation = "pop .5s"; ov.querySelector("h2").textContent = "🎁 幸運獎得主！"; confetti(4000); }
+  }, 80);
+}
+function checkAnnounce() {
+  const r = state.round; if (!r) return;
+  const lucky = r.data.lucky || [];
+  if (seenLucky[r.id] === undefined) seenLucky[r.id] = lucky.length;   // 剛打開時，不重播舊的
+  else if (lucky.length > seenLucky[r.id]) { seenLucky[r.id] = lucky.length; showLucky(lucky[lucky.length - 1]); }
+  if (seenAnn[r.id] === undefined) seenAnn[r.id] = !!r.data.announced;
+  else if (r.data.announced && !seenAnn[r.id]) { seenAnn[r.id] = true; showPodium(); }
+}
+
+/* ---------- 畫面：主持台 ---------- */
+function renderHost() {
+  const ph = phase(), r = state.round, names = { none: "還沒有開始的一輪", lobby: "已開新一輪，等待開賽", countdown: "倒數中", running: "比賽進行中", ended: "比賽已結束" };
+  $("hostState").innerHTML = "目前：" + names[ph] + (r ? "｜比賽時間 " + Math.round(r.data.durationSec / 60) + " 分鐘" : "") + "｜報到 " + state.players.length + " 人" + ((r && r.data.lucky && r.data.lucky.length) ? "｜幸運獎 " + r.data.lucky.map(function (l) { return esc(l.name); }).join("、") : "");
+  $("hStart").disabled = ph !== "lobby"; $("hEnd").disabled = ph !== "running";
+  $("hAnn").disabled = !(ph === "ended" && !(r && r.data.announced)); $("hLucky").disabled = !r || !state.players.length;
+  renderRoster("hostRoster", true);
+}
+function hostMsg(t, bad) { const m = $("hostMsg"); m.className = "hint " + (bad ? "bad" : "good"); m.textContent = t; }
+function buildHost() {
+  $("hNew").onclick = function () {
+    state.writeSeq++; state.pending++;
+    dbAdd("round", { durationSec: +$("durSel").value, startAt: null, endedAt: null, announced: false, lucky: [] }, "待開賽", "主持人")
+      .then(function (row) { state.round = row; hostMsg("已開新一輪，請大家報到。"); }).catch(function (e) { hostMsg(e.message, true); })
+      .then(function () { state.pending--; skey = ""; renderAll(); });
+  };
+  $("hStart").onclick = function () { writeRec(state.round, { startAt: nowMs() + 6000, endedAt: null }, "進行中"); hostMsg("6 秒後開賽！"); };
+  $("hEnd").onclick = function () { writeRec(state.round, { endedAt: nowMs() }, "已結束"); hostMsg("已結束這一輪。"); };
+  $("hAnn").onclick = function () { writeRec(state.round, { announced: true }, "已結束"); hostMsg("頒獎中！"); };
+  $("hLucky").onclick = function () {
+    const r = state.round, got = (r.data.lucky || []).map(function (l) { return l.name; });
+    let pool = state.players.filter(function (p) { return got.indexOf(p.data.name) < 0; }); if (!pool.length) pool = state.players;
+    const w = pool[Math.floor(Math.random() * pool.length)], l = { name: w.data.name, team: w.data.team };
+    seenLucky[r.id] = (r.data.lucky || []).length + 1;
+    writeRec(r, { lucky: (r.data.lucky || []).concat([l]) }, r.status); showLucky(l);
+  };
+  $("hostRoster").onclick = function (e) {
+    const a = e.target.closest("[data-del]"); if (!a) return; e.preventDefault();
+    const p = state.players.filter(function (x) { return String(x.id) === a.dataset.del; })[0]; if (!p) return;
+    state.pending++; state.writeSeq++;
+    dbPatch(p.id, p.data, "已刪除").then(function () { state.players = state.players.filter(function (x) { return x !== p; }); }).catch(function () { toast("移除失敗", "bad"); }).then(function () { state.pending--; renderAll(); });
+  };
+}
+
+function renderAll() {
+  renderHead(); renderRoster("roster", false); renderHost(); renderLine(); renderStation(); checkAnnounce();
+}
+
+/* ---------- QR ---------- */
+function baseUrl() { return location.href.split("#")[0].split("?")[0]; }
+function showQr() {
+  const url = baseUrl();
+  if (!(SUPPORTS_HTTP || IS_FILE)) { $("qrImg").innerHTML = ""; $("qrUrl").textContent = ""; $("qrTip").textContent = "請用電腦的瀏覽器打開 index.html 再按 QR"; }
+  else {
+    try {
+      const q = qrcode(0, "M"); q.addData(url); q.make(); const n = q.getModuleCount(); let p = "";
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += "M" + c + " " + r + "h1v1h-1z";
+      $("qrImg").innerHTML = '<svg viewBox="-2 -2 ' + (n + 4) + " " + (n + 4) + '" shape-rendering="crispEdges"><rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path d="' + p + '" fill="#000"/></svg>';
+    } catch (e) { $("qrImg").textContent = "QR 元件載入失敗（需要網路）"; }
+    $("qrUrl").textContent = url; $("qrTip").textContent = MODE[state.mode].tip;
   }
-  start();
+  $("qrBox").style.display = "flex";
+}
+
+/* ---------- iOS 主畫面圖示 ---------- */
+function touchIcon() {
+  try {
+    const c = document.createElement("canvas"); c.width = c.height = 180; const g = c.getContext("2d");
+    const gr = g.createLinearGradient(0, 0, 180, 180); gr.addColorStop(0, "#ff6b35"); gr.addColorStop(1, "#ffb703"); g.fillStyle = gr; g.fillRect(0, 0, 180, 180);
+    g.font = "110px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("🥤", 90, 98);
+    const l = document.createElement("link"); l.rel = "apple-touch-icon"; l.href = c.toDataURL("image/png"); document.head.appendChild(l);
+  } catch (e) {}
+}
+
+/* ---------- 啟動 ---------- */
+function start() {
+  try { state.me = JSON.parse(sGet(MEKEY) || "null"); } catch (e) { state.me = null; }
+  buildJoin(); buildHost(); touchIcon();
+  $("joinBtn").onclick = join;
+  $("nJoin").onclick = function () { setView("join"); }; $("nStation").onclick = function () { setView("station"); };
+  $("nLine").onclick = function () { setView("line"); }; $("nHost").onclick = function () { setView("host"); };
+  $("qrBtn").onclick = showQr; $("qrClose").onclick = function () { $("qrBox").style.display = "none"; };
+  
+  const p = SUPPORTS_HTTP ? fetch("config.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) {
+    if (!r.ok) throw 0; return r.text();
+  }).then(function (txt) {
+    const c = JSON.parse(txt);
+    if (c && c.supabaseUrl && c.supabaseKey) { state.cfg = c; state.mode = "cloud"; } else state.mode = "web";
+  }).catch(function () { state.mode = "web"; }) : Promise.resolve(state.mode = "local");
+  p.then(function () {
+    if (state.me) setView("station"); else renderAll();
+    return load();
+  }).then(function () {
+    setInterval(load, 3000); setInterval(tick, 250);
+  });
+}
+start();
 })();
 </script>
 </body>
