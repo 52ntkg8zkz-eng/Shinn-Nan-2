@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* ============ 自動換新版（獨立一段，放在最前面；其他程式出錯它也會跑） ============ */
-const APP_VERSION = "3";
+const APP_VERSION = "4";
 (function () {
   try {
     if (!/^https?:$/.test(location.protocol)) return;   // 本機檔案不檢查
@@ -296,6 +296,23 @@ button.big:not(:disabled){animation:glow 2.2s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-5px) rotate(-4deg)}}
 @keyframes steam{0%{transform:translateY(8px);opacity:0}40%{opacity:.9}100%{transform:translateY(-14px);opacity:0}}
 @keyframes glow{50%{box-shadow:0 5px 0 #c7471a,0 0 18px 4px #ffb70366}}
+.pick:disabled{opacity:.45;filter:grayscale(.8);cursor:not-allowed;transform:none}
+.pick small.cnt{font-weight:700;color:#7a6a58}
+.roleDesc{margin-top:10px;background:#fff8e1;border-radius:12px;padding:9px 11px;font-size:14px;font-weight:600;line-height:1.6;border-left:6px solid var(--pri2)}
+.roleDesc a{color:var(--pri);font-weight:800}
+.gcard h2{margin:0 0 4px}
+.gshort{margin:0 0 10px;font-weight:700;color:#6b5a48}
+.gsec{margin:14px 0 6px;font-weight:900;font-size:16px;color:var(--pri)}
+.gol{margin:0;padding:0;list-style:none;counter-reset:g}
+.gol li{position:relative;padding:8px 8px 8px 42px;margin:6px 0;background:#fffaf2;border-radius:12px;line-height:1.55;font-size:15px;counter-increment:g;animation:fadeUp .4s both}
+.gol li:before{content:counter(g);position:absolute;left:8px;top:8px;width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;font-weight:900;text-align:center;line-height:26px;animation:pop .5s both}
+.gol li:nth-child(2){animation-delay:.08s}.gol li:nth-child(3){animation-delay:.16s}.gol li:nth-child(4){animation-delay:.24s}.gol li:nth-child(5){animation-delay:.32s}
+.gul{margin:0;padding-left:20px;line-height:1.7;font-size:15px}
+.flow{display:flex;align-items:center;justify-content:center;gap:2px;margin:6px 0}
+.flow .fs{display:flex;flex-direction:column;align-items:center;font-size:24px;opacity:.5;padding:4px 6px;border-radius:12px}
+.flow .fs small{font-size:11px;font-weight:800}
+.flow .fs.on{opacity:1;background:#fff0e6;box-shadow:0 0 0 3px var(--pri);animation:pulse .8s infinite alternate}
+.flow .fa{font-style:normal;color:#b9a58f;animation:floaty 1.4s ease-in-out infinite}
 </style>
 </head>
 <body>
@@ -320,6 +337,7 @@ button.big:not(:disabled){animation:glow 2.2s ease-in-out infinite}
       <div class="grid g2" id="teamPick"></div>
       <label>選一個職位</label>
       <div class="grid g2" id="rolePick"></div>
+      <div class="roleDesc" id="roleDesc"></div>
       <button class="big" id="joinBtn" type="button">報到／更新</button>
       <div class="hint" id="joinMsg"></div>
     </div>
@@ -331,6 +349,11 @@ button.big:not(:disabled){animation:glow 2.2s ease-in-out infinite}
   <section id="v-line">
     <div id="lineTop"></div>
     <div id="teams"></div>
+  </section>
+
+  <section id="v-guide">
+    <div class="panel"><h2>📖 職位說明</h2><div class="grid g3" id="guideTabs"></div></div>
+    <div id="guideBody"></div>
   </section>
 
   <section id="v-host">
@@ -355,6 +378,7 @@ button.big:not(:disabled){animation:glow 2.2s ease-in-out infinite}
   <button id="nStation" type="button"><i>🧑‍🏭</i>我的工站</button>
   <button id="nLine" type="button"><i>🏭</i>工廠總覽</button>
   <button id="nHost" type="button"><i>🎤</i>主持台</button>
+  <button id="nGuide" type="button"><i>📖</i>說明</button>
 </nav>
 
 <div id="cd"></div>
@@ -368,10 +392,10 @@ button.big:not(:disabled){animation:glow 2.2s ease-in-out infinite}
 /* ============ 設定區 ============ */
 const BOARD = "drinkfactory-q4n7";   // 看板代號：英文名稱＋4碼隨機字
 const TEAMS = [
-  { id: "t1", name: "第1組", cat: "milk", catName: "奶茶類", color: "#e4572e", e: "🧋" },
-  { id: "t2", name: "第2組", cat: "tea", catName: "茶飲類", color: "#2a9d55", e: "🍵" },
-  { id: "t3", name: "第3組", cat: "juice", catName: "果汁冰沙類", color: "#d98324", e: "🥭" },
-  { id: "t4", name: "第4組", cat: "soda", catName: "氣泡特調類", color: "#1e88e5", e: "🫧" }
+  { id: "t1", name: "第1組", color: "#e4572e", e: "🧋" },
+  { id: "t2", name: "第2組", color: "#2a9d55", e: "🍵" },
+  { id: "t3", name: "第3組", color: "#d98324", e: "🥭" },
+  { id: "t4", name: "第4組", color: "#1e88e5", e: "🫧" }
 ];
 const ROLES = [
   { id: "order", name: "接單", e: "📝" }, { id: "prep", name: "備料", e: "🧪" },
@@ -385,22 +409,17 @@ const ING = {
   tea: { n: "茶底", c: "#b8742f", e: "🍵" }, milk: { n: "鮮奶", c: "#f6ecdc", e: "🥛" },
   syrup: { n: "糖漿", c: "#d98324", e: "🍯" }, lemon: { n: "檸檬汁", c: "#ece24a", e: "🍋" },
   pearl: { n: "珍珠", c: "#3a2a22", e: "⚫" }, ice: { n: "冰塊", c: "#cdeefb", e: "🧊" },
-  fruit: { n: "芒果汁", c: "#ffb42b", e: "🥭" }, soda: { n: "氣泡水", c: "#bfe9ee", e: "🫧" }
+  fruit: { n: "芒果汁", c: "#ffb42b", e: "🥭" }, soda: { n: "氣泡水", c: "#bfe9ee", e: "🫧" },
+  aloe: { n: "蘆薈粒", c: "#b7e4a0", e: "🌿" }, pop: { n: "爆珠", c: "#ff7aa2", e: "🔮" },
+  powder: { n: "電解質粉", c: "#f3f4c8", e: "⚡" }, water: { n: "純水", c: "#d6f0ff", e: "💧" }
 };
-/* 每一組只會拿到自己類別（cat）的飲料；rec 的順序就是調飲站的加料順序 */
+/* 每一組都可能調到這 5 種飲料；rec 的順序就是調飲站的加料順序 */
 const DRINKS = [
-  { n: "珍珠奶茶", nick: "珍奶", cat: "milk", e: "🧋", c: "#c68b59", rec: { tea: 2, milk: 2, syrup: 1, pearl: 1 }, brix: [8, 1], ml: [350, 10], ph: [6.4, 0.4] },
-  { n: "黑糖鮮奶", nick: "黑糖鮮奶", cat: "milk", e: "🥛", c: "#8a5a44", rec: { milk: 4, syrup: 2, pearl: 1 }, brix: [12, 1], ml: [380, 10], ph: [6.6, 0.3] },
-  { n: "焦糖奶茶", nick: "焦糖奶", cat: "milk", e: "☕", c: "#b07a45", rec: { tea: 3, milk: 2, syrup: 2 }, brix: [10, 1], ml: [360, 10], ph: [6.3, 0.4] },
-  { n: "檸檬綠茶", nick: "檸綠", cat: "tea", e: "🍋", c: "#c9d94a", rec: { tea: 3, lemon: 1, syrup: 1, ice: 1 }, brix: [7, 1], ml: [400, 10], ph: [3.8, 0.3] },
-  { n: "水果茶", nick: "鮮果茶", cat: "tea", e: "🍹", c: "#ff8a5b", rec: { tea: 2, fruit: 2, lemon: 1, ice: 1 }, brix: [8, 1], ml: [450, 10], ph: [3.9, 0.3] },
-  { n: "冰釀烏龍", nick: "冰烏龍", cat: "tea", e: "🫖", c: "#a6671f", rec: { tea: 4, syrup: 1, ice: 2 }, brix: [5, 1], ml: [420, 10], ph: [5.8, 0.4] },
-  { n: "楊枝甘露", nick: "楊枝", cat: "juice", e: "🥭", c: "#ffb42b", rec: { fruit: 3, milk: 1, syrup: 1, pearl: 1 }, brix: [11, 1], ml: [360, 10], ph: [4.4, 0.4] },
-  { n: "芒果冰沙", nick: "芒冰沙", cat: "juice", e: "🍧", c: "#ffc84a", rec: { fruit: 3, milk: 1, ice: 2, syrup: 1 }, brix: [13, 1], ml: [400, 10], ph: [4.3, 0.4] },
-  { n: "蜂蜜檸檬", nick: "蜜檸", cat: "juice", e: "🍯", c: "#f2d94a", rec: { lemon: 2, syrup: 2, ice: 2 }, brix: [10, 1], ml: [380, 10], ph: [3.2, 0.3] },
-  { n: "氣泡檸檬", nick: "氣泡檸", cat: "soda", e: "🫧", c: "#c8ea5a", rec: { soda: 3, lemon: 2, syrup: 1, ice: 1 }, brix: [9, 1], ml: [420, 10], ph: [3.0, 0.3] },
-  { n: "芒果氣泡", nick: "芒氣泡", cat: "soda", e: "🥤", c: "#ffd36b", rec: { soda: 3, fruit: 2, ice: 1, syrup: 1 }, brix: [10, 1], ml: [430, 10], ph: [3.6, 0.4] },
-  { n: "氣泡茶", nick: "氣泡茶", cat: "soda", e: "🍾", c: "#d9b36b", rec: { soda: 2, tea: 2, syrup: 1, ice: 1 }, brix: [7, 1], ml: [400, 10], ph: [4.8, 0.4] }
+  { n: "珍珠奶茶", nick: "珍奶", e: "🧋", c: "#c68b59", rec: { tea: 2, milk: 2, syrup: 1, pearl: 1 }, brix: [8, 1], ml: [350, 10], ph: [6.4, 0.4] },
+  { n: "氣泡調飲", nick: "氣泡調", e: "🫧", c: "#c8ea5a", rec: { soda: 3, lemon: 1, syrup: 1, ice: 1 }, brix: [9, 1], ml: [420, 10], ph: [3.2, 0.3] },
+  { n: "蘆薈飲", nick: "蘆薈", e: "🌿", c: "#9fd88a", rec: { tea: 2, aloe: 2, syrup: 1, ice: 1 }, brix: [6, 1], ml: [380, 10], ph: [5.2, 0.4] },
+  { n: "爆珠果茶", nick: "爆珠茶", e: "🍓", c: "#ff8a5b", rec: { tea: 2, fruit: 2, pop: 2, ice: 1 }, brix: [9, 1], ml: [400, 10], ph: [3.9, 0.3] },
+  { n: "電解質粉包", nick: "電解粉", e: "⚡", c: "#cfe8f7", rec: { water: 3, powder: 2, lemon: 1, ice: 1 }, brix: [3, 1], ml: [500, 10], ph: [5.4, 0.4] }
 ];
 const CUSTOMERS = ["晴天商行", "海風咖啡", "小雨便利店", "山頂民宿", "星河書店", "暖陽早餐", "轉角花店", "月光餐酒館", "雲朵烘焙", "北風健身房"];
 /* ============ 設定區結束 ============ */
@@ -505,8 +524,8 @@ function pick(r, arr) { return arr[Math.floor(r() * arr.length)]; }
 function shuffle(r, a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function codeOf(team, no) { return team.toUpperCase() + "-" + (no < 10 ? "00" : (no < 100 ? "0" : "")) + no; }
 function spec(rid, team, no) {
-  const r = rng(seedKey(rid, team, no)), cat = TEAM(team).cat;
-  const pool = DRINKS.filter(function (d) { return d.cat === cat; }), drinks = pool.length ? pool : DRINKS;
+  const r = rng(seedKey(rid, team, no));
+  const drinks = DRINKS;
   const drink = drinks[Math.floor(r() * drinks.length)];
   const qty = 1 + Math.floor(r() * 5), cold = r() < 0.5, cust = pick(r, CUSTOMERS);
   /* 客戶來單訊息：用暱稱、有時還會更正杯數、有時提到別張單 */
@@ -652,11 +671,11 @@ function cartonSVG(size, cold) {
 /* ---------- 畫面：頁籤 ---------- */
 function setView(v) {
   state.view = v;
-  ["join", "station", "line", "host"].forEach(function (x) {
+  ["join", "station", "line", "host", "guide"].forEach(function (x) {
     $("v-" + x).className = x === v ? "on" : "";
     $("n" + x.charAt(0).toUpperCase() + x.slice(1)).className = x === v ? "on" : "";
   });
-  
+  if (v === "guide") renderGuide();
   renderAll();
   window.scrollTo(0, 0);
 }
@@ -700,18 +719,38 @@ function tick() {
 }
 
 /* ---------- 畫面：報到 ---------- */
+const TEAM_MAX = 10, ROLE_MAX = 2;   // 每組最多 10 人、每組每個職位最多 2 人
 let pickTeam = "t1", pickRole = "order";
+function others() { return state.players.filter(function (p) { return !(state.me && String(p.id) === String(state.me.id)); }); }
+function teamN(tid) { return others().filter(function (p) { return p.data.team === tid; }).length; }
+function roleN(tid, rid) { return others().filter(function (p) { return p.data.team === tid && p.data.role === rid; }).length; }
 function buildJoin() {
-  $("teamPick").innerHTML = TEAMS.map(function (t) { return '<button type="button" class="pick" data-t="' + t.id + '"><span class="ic">' + t.e + "</span>" + t.name + "<br><small>" + t.catName + "</small></button>"; }).join("");
-  $("rolePick").innerHTML = ROLES.map(function (r) { return '<button type="button" class="pick" data-r="' + r.id + '"><span class="ic">' + r.e + "</span>" + r.name + (r.id === "all" ? "<br><small>人不夠／單機試玩</small>" : "") + "</button>"; }).join("");
-  $("teamPick").onclick = function (e) { const b = e.target.closest("[data-t]"); if (b) { pickTeam = b.dataset.t; markPicks(); } };
-  $("rolePick").onclick = function (e) { const b = e.target.closest("[data-r]"); if (b) { pickRole = b.dataset.r; markPicks(); } };
+  $("teamPick").innerHTML = TEAMS.map(function (t) { return '<button type="button" class="pick" data-t="' + t.id + '"><span class="ic">' + t.e + "</span>" + t.name + '<br><small class="cnt"></small></button>'; }).join("");
+  $("rolePick").innerHTML = ROLES.map(function (r) { return '<button type="button" class="pick" data-r="' + r.id + '"><span class="ic">' + r.e + "</span>" + r.name + (r.id === "all" ? "<br><small>人不夠／單機試玩</small>" : "") + '<br><small class="cnt"></small></button>'; }).join("");
+  $("teamPick").onclick = function (e) {
+    const b = e.target.closest("[data-t]"); if (!b || b.disabled) return;
+    pickTeam = b.dataset.t;
+    if (roleN(pickTeam, pickRole) >= ROLE_MAX) { const ok = ROLES.filter(function (r) { return roleN(pickTeam, r.id) < ROLE_MAX; })[0]; if (ok) pickRole = ok.id; }
+    markPicks();
+  };
+  $("rolePick").onclick = function (e) { const b = e.target.closest("[data-r]"); if (b && !b.disabled) { pickRole = b.dataset.r; markPicks(); } };
   if (state.me) { pickTeam = state.me.team; pickRole = state.me.role; $("pName").value = state.me.name; }
   markPicks();
 }
 function markPicks() {
-  Array.prototype.forEach.call($("teamPick").children, function (b) { b.className = "pick" + (b.dataset.t === pickTeam ? " on" : ""); });
-  Array.prototype.forEach.call($("rolePick").children, function (b) { b.className = "pick" + (b.dataset.r === pickRole ? " on" : ""); });
+  Array.prototype.forEach.call($("teamPick").children, function (b) {
+    const id = b.dataset.t, full = teamN(id) >= TEAM_MAX, total = state.players.filter(function (p) { return p.data.team === id; }).length;
+    b.className = "pick" + (id === pickTeam ? " on" : "") + (full ? " full" : ""); b.disabled = full;
+    b.querySelector(".cnt").textContent = total + "/" + TEAM_MAX + " 人" + (full ? "（已滿）" : "");
+  });
+  Array.prototype.forEach.call($("rolePick").children, function (b) {
+    const id = b.dataset.r, full = roleN(pickTeam, id) >= ROLE_MAX, total = state.players.filter(function (p) { return p.data.team === pickTeam && p.data.role === id; }).length;
+    b.className = "pick" + (id === pickRole ? " on" : "") + (full ? " full" : ""); b.disabled = full;
+    b.querySelector(".cnt").textContent = total + "/" + ROLE_MAX + " 人" + (full ? "（已滿）" : "");
+  });
+  const g = GUIDE[pickRole], rl = ROLE(pickRole);
+  $("roleDesc").innerHTML = g ? "<b>" + rl.e + " " + rl.name + "：</b>" + g.short + ' <a href="#" id="roleMore">看完整說明 ▶</a>' : "";
+  if ($("roleMore")) $("roleMore").onclick = function (e) { e.preventDefault(); guideRole = pickRole === "all" ? "rules" : pickRole; setView("guide"); };
 }
 function missingRoles(tid) {
   const ps = state.players.filter(function (p) { return p.data.team === tid; });
@@ -724,11 +763,23 @@ function renderRoster(targetId, withDel) {
     const ps = state.players.filter(function (p) { return p.data.team === t.id; });
     if (!ps.length) return;
     const miss = missingRoles(t.id);
-    html += '<div class="t" style="--tc:' + t.color + '"><b>' + t.e + " " + t.name + "（" + ps.length + " 人）</b><br>" +
+    html += '<div class="t" style="--tc:' + t.color + '"><b>' + t.e + " " + t.name + "（" + ps.length + "/" + TEAM_MAX + " 人）</b><br>" +
       ps.map(function (p) { return '<span class="chip">' + esc(p.data.name) + "·" + ROLE(p.data.role).name + (withDel ? ' <a href="#" data-del="' + p.id + '" style="color:#e5383b">移除</a>' : "") + "</span>"; }).join("") +
       (miss.length ? '<div class="miss">缺：' + miss.map(function (r) { return r.name; }).join("、") + "</div>" : "") + "</div>";
   });
   el.innerHTML = html || '<div class="empty">還沒有人報到</div>';
+}
+function verifyCaps(row) {
+  const byTime = function (f) { return state.players.filter(f).sort(function (a, b) { return a.created_at < b.created_at ? -1 : (a.created_at > b.created_at ? 1 : 0); }); };
+  const idx = function (list) { return list.map(function (p) { return String(p.id); }).indexOf(String(row.id)); };
+  const ti = idx(byTime(function (p) { return p.data.team === row.data.team; })), ri = idx(byTime(function (p) { return p.data.team === row.data.team && p.data.role === row.data.role; }));
+  if (ti >= TEAM_MAX || ri >= ROLE_MAX) {
+    return dbPatch(row.id, row.data, "已刪除").then(function () {
+      state.players = state.players.filter(function (p) { return String(p.id) !== String(row.id); });
+      throw new Error(ti >= TEAM_MAX ? "這一組剛好額滿了（最多 10 人）" : "這個職位剛好額滿了（每組最多 2 人）");
+    });
+  }
+  return row;
 }
 function join() {
   const name = $("pName").value.trim(), msg = $("joinMsg");
@@ -736,14 +787,73 @@ function join() {
   if (!name) { msg.textContent = "請填你的名字。"; return; }
   const data = { name: name, team: pickTeam, role: pickRole };
   $("joinBtn").disabled = true;
-  const mine = state.me && state.players.filter(function (p) { return String(p.id) === String(state.me.id); })[0];
-  const job = mine ? writeRec(mine, data, "在線").then(function () { return mine; }) : dbAdd("player", data, "在線", name).then(function (row) { state.players.unshift(row); return row; });
-  Promise.resolve(job).then(function (row) {
+  load().then(function () {
+    if (teamN(pickTeam) >= TEAM_MAX) throw new Error(TEAM(pickTeam).name + "已滿（每組最多 " + TEAM_MAX + " 人），請選別組。");
+    if (roleN(pickTeam, pickRole) >= ROLE_MAX) throw new Error(TEAM(pickTeam).name + "的「" + ROLE(pickRole).name + "」已滿（每個職位最多 " + ROLE_MAX + " 人），請選別的職位。");
+    const mine = state.me && state.players.filter(function (p) { return String(p.id) === String(state.me.id); })[0];
+    if (mine) return writeRec(mine, data, "在線").then(function () { return mine; });
+    return dbAdd("player", data, "在線", name).then(function (row) { state.players.unshift(row); return load().then(function () { return verifyCaps(row); }); });
+  }).then(function (row) {
     state.me = { id: row.id, name: name, team: pickTeam, role: pickRole }; sSet(MEKEY, JSON.stringify(state.me));
     msg.className = "hint good"; msg.textContent = "報到完成！";
     toast("報到完成：" + TEAM(pickTeam).name + "・" + ROLE(pickRole).name, "good");
     $("joinBtn").disabled = false; setView("station");
-  }).catch(function (e) { msg.textContent = "報到失敗：" + e.message; $("joinBtn").disabled = false; });
+  }).catch(function (e) { msg.textContent = "報到失敗：" + e.message; $("joinBtn").disabled = false; renderAll(); });
+}
+
+/* ---------- 畫面：職位說明 ---------- */
+const GUIDE = {
+  all: { short: "每一站都由你負責（人不夠時使用，每組最多 2 人）。" },
+  order: {
+    short: "換單時核對客戶來單，再把單據派到各工作區。",
+    steps: ["客戶來單會用暱稱，要看清楚飲品、杯數（有時會更正）、冷藏或常溫。", "① 核對來單：選飲品、調杯數、選溫層，三項都對才能往下。", "② 派單：6 張單據裡，4 張對的分別送到備料、調飲、品檢、出貨站；2 張舊單／錯單丟進「作廢區」。點單據再點區域，或直接拖過去。", "全部派好後按「全部派送」，各站會同時亮起。"],
+    score: ["核對錯誤、派錯單據：每次 -3 分。", "接單只在「換單」時需要你確認，其他時間可以幫隊友看。"],
+    tips: ["「更正：原本說 N 杯」以最後的杯數為準。", "跟這張單的飲品、杯數或溫層對不上的，就是錯單。"]
+  },
+  prep: {
+    short: "把原料量到剛剛好，送到調飲站。",
+    steps: ["看需求清單：每種原料要幾 ml（配方 × 杯數 × 10ml）。", "選計量匙：大匙 50ml、中匙 20ml、小匙 10ml。", "拖曳（或點一下）原料倒進量杯，量杯最多 400ml。", "每種原料都「剛剛好」，按鈕才會亮起，按「送至調飲站」。"],
+    score: ["沒有直接扣分，但做太慢會拖累全隊。", "不需要的原料不能倒；倒錯可用「撤回一匙」或「倒掉重來」。"],
+    tips: ["先用大匙倒大部分，再用中匙、小匙補尾數。", "倒進去的原料會變成色層，一眼就能看出有沒有倒錯。"]
+  },
+  mix: {
+    short: "依序倒入、攪拌、搖勻，做出一批飲料。",
+    steps: ["① 依順序把已送達的原料倒入搖杯（順序錯了不能倒）。", "② 在圓盤上用手指畫圈，攪拌 2 圈。", "③ 搖勻 5 次：指針進入綠色區塊時按「搖！」，綠區會移動、越來越快。", "搖勻完成後按「送入待檢區」。"],
+    score: ["倒入順序錯：每次 -2 分。", "搖得越準，品質越高；品質約 81% 以上，品檢通常能一次合格。"],
+    tips: ["看準綠區再按，不要亂點。", "被品檢退回時要重做這一批。"]
+  },
+  qc: {
+    short: "檢查 2 個樣本、每個 4 項數值，判斷合格或不合格。",
+    steps: ["掃描完成後，看樣本 A、B 各 4 項檢測值：糖度、容量、溫度、酸鹼值。", "對照每一項的「合格範圍」（剛好等於邊界也算合格），點 ✓（合格）或 ✗（不合格）。", "容量有時會用公升（L）顯示，要換成 ml 再比（1 L = 1000 ml）。", "8 項都標完，按「送出判定」。"],
+    score: ["判斷錯誤：每次 -4 分，而且要重新標。", "全部合格才放行；只要有一項不合格，就會退回調飲（該單 -10 分）。"],
+    tips: ["兩個瓶子都要看，點上方瓶子可以切換。", "系統只告訴你錯幾項、在哪個樣本，要自己找出哪一項。"]
+  },
+  ship: {
+    short: "選對紙箱、標籤、杯數、保冷劑，檢查通過才能出貨。",
+    steps: ["紙箱：1～2 杯用 2 杯裝、3～4 杯用 4 杯裝、5～6 杯用 6 杯裝，還要分冷藏／常溫。", "標籤：客戶名和單號都要和訂單一樣。", "裝杯：放進箱子的杯數要和訂單相同。", "保冷劑：冷藏每 2 杯放 1 個（不足 2 杯進位），常溫不放。", "按「封箱檢查並出貨」，全部正確才會封箱出貨。"],
+    score: ["檢查沒過：每次 -5 分，會列出哪些項目不對，修正前不能出貨。"],
+    tips: ["先看訂單上的杯數和溫層，再一項項設定。", "標籤要看清楚，常有客戶名或單號只錯一個的標籤。"]
+  },
+  rules: {
+    short: "每組最多 10 人、每個職位最多 2 人；接力做飲料比總分。",
+    steps: ["第 1～4 組可以直接選擇加入，每組最多 10 人；每組每個職位最多 2 人。", "一張訂單依序經過：接單 → 備料 → 調飲 → 品檢 → 包裝出貨，做完才換下一張。", "每組可能做的飲料：珍珠奶茶、氣泡調飲、蘆薈飲、爆珠果茶、電解質粉包。", "主持人開賽後倒數 3 秒開始，時間到比賽結束，由主持人宣布冠軍。"],
+    score: ["每張訂單基本 50 分 + 每杯 30 分，各站失誤會扣分（單張最低 10 分）。", "退回 -10、接單／派單錯 -3、調飲順序錯 -2、品檢標錯 -4、出貨檢查沒過 -5。", "排名看總分，同分比完成杯數。"],
+    tips: ["人不夠時可選「兼任全部」。", "卡關的工站在「工廠總覽」會閃紅燈，快去支援。"]
+  }
+};
+let guideRole = "order";
+const GUIDE_TABS = ROLES.filter(function (r) { return r.id !== "all"; }).concat([{ id: "rules", name: "全場規則", e: "📋" }]);
+function buildGuide() {
+  $("guideTabs").innerHTML = GUIDE_TABS.map(function (r) { return '<button type="button" class="pick" data-g="' + r.id + '"><span class="ic">' + r.e + "</span>" + r.name + "</button>"; }).join("");
+  $("guideTabs").onclick = function (e) { const b = e.target.closest("[data-g]"); if (b) { guideRole = b.dataset.g; renderGuide(); } };
+}
+function renderGuide() {
+  Array.prototype.forEach.call($("guideTabs").children, function (b) { b.className = "pick" + (b.dataset.g === guideRole ? " on" : ""); });
+  const g = GUIDE[guideRole], isRole = guideRole !== "rules", r = isRole ? ROLE(guideRole) : { e: "📋", name: "全場規則" };
+  const flow = isRole ? '<div class="flow">' + ["order", "prep", "mix", "qc", "ship"].map(function (id) { return '<span class="fs' + (id === guideRole ? " on" : "") + '">' + ROLE(id).e + "<small>" + ROLE(id).name + "</small></span>"; }).join('<i class="fa">➜</i>') + "</div>" : "";
+  const li = function (a) { return a.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join(""); };
+  $("guideBody").innerHTML = '<div class="panel gcard stepIn" id="gc' + guideRole + '"><h2>' + r.e + " " + r.name + '</h2><p class="gshort">' + esc(g.short) + "</p>" + flow +
+    '<div class="gsec">' + (isRole ? "操作步驟" : "比賽規則") + '</div><ol class="gol">' + li(g.steps) + '</ol><div class="gsec">' + (isRole ? "加分與扣分" : "計分與排名") + '</div><ul class="gul">' + li(g.score) + '</ul><div class="gsec">小撇步</div><ul class="gul">' + li(g.tips) + "</ul></div>";
 }
 
 /* ---------- 畫面：我的工站 ---------- */
@@ -751,7 +861,7 @@ let skey = "", cleanups = [];
 function cleanAll() { cleanups.forEach(function (f) { try { f(); } catch (e) {} }); cleanups = []; }
 function whoBar(me, eff) {
   const t = TEAM(me.team), r = ROLE(eff);
-  return '<div class="who-bar" style="--tc:' + t.color + '"><b>' + t.e + " " + t.name + "</b><span>" + r.e + " " + r.name + (me.role === "all" ? "（兼任）" : "") + '</span><a href="#" id="chgRole">換職位</a></div>';
+  return '<div class="who-bar" style="--tc:' + t.color + '"><b>' + t.e + " " + t.name + "</b><span>" + r.e + " " + r.name + (me.role === "all" ? "（兼任）" : "") + '</span><a href="#" id="guideLink">📖 說明</a><a href="#" id="chgRole" style="margin-left:12px">換職位</a></div>';
 }
 function renderStation() {
   const box = $("station"), me = state.me, ph = phase();
@@ -764,7 +874,7 @@ function renderStation() {
   skey = key; cleanAll();
   if (!me) { box.innerHTML = '<div class="panel empty">先到「🪪 報到」選組別和職位，才能進入你的工站。</div>'; return; }
   const bar = whoBar(me, eff);
-  const bind = function () { const a = $("chgRole"); if (a) a.onclick = function (e) { e.preventDefault(); setView("join"); }; };
+  const bind = function () { const a = $("chgRole"); if (a) a.onclick = function (e) { e.preventDefault(); setView("join"); }; const g = $("guideLink"); if (g) g.onclick = function (e) { e.preventDefault(); guideRole = ROLE_IDX[eff] !== undefined ? eff : "rules"; setView("guide"); }; };
   if (ph === "none" || ph === "lobby") {
     box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">' + ROLE(eff).e + "</div><h2>" + (ph === "none" ? "等主持人開新一輪" : "報到完成，等待開賽") + '</h2><p>你是「' + ROLE(me.role).name + '」。開賽倒數時畫面會自動跳出，準備好你的手指！</p><div class="beltline"><div class="conv"></div><span class="deco d1">🥤</span><span class="deco d2">🧋</span><span class="deco d3">🍹</span><div class="bot">🧋</div></div></div>';
     bind(); return;
@@ -1118,7 +1228,7 @@ function renderLine() {
     let card = $(id);
     if (!card) {
       card = document.createElement("div"); card.id = id; card.className = "tcard"; card.style.setProperty("--tc", t.color);
-      card.innerHTML = '<div class="th"><span class="rk"></span><b class="tn">' + t.e + " " + t.name + ' <small style="font-weight:600;color:#7a6a58">' + t.catName + '</small></b><span class="sc"></span></div><div class="tsub"></div><div class="stations">' +
+      card.innerHTML = '<div class="th"><span class="rk"></span><b class="tn">' + t.e + " " + t.name + '</b><span class="sc"></span></div><div class="tsub"></div><div class="stations">' +
         STAGES.map(function (st, j) { const r = ROLE(STAGE_ROLE[st]); return '<div class="st" data-i="' + j + '"><span class="ic">' + r.e + "</span>" + r.name + "<small></small></div>"; }).join("") +
         '</div><div class="track"><div class="conv"></div><span class="deco d1">🥤</span><span class="deco d2">🧋</span><span class="deco d3">🍹</span><div class="bot">🧋</div></div><div class="tmsg"></div>';
       box.appendChild(card);
@@ -1222,7 +1332,7 @@ function buildHost() {
 }
 
 function renderAll() {
-  renderHead(); renderRoster("roster", false); renderHost(); renderLine(); renderStation(); checkAnnounce();
+  renderHead(); markPicks(); renderRoster("roster", false); renderHost(); renderLine(); renderStation(); checkAnnounce();
 }
 
 /* ---------- QR ---------- */
@@ -1254,7 +1364,7 @@ function touchIcon() {
 /* ---------- 啟動 ---------- */
 function start() {
   try { state.me = JSON.parse(sGet(MEKEY) || "null"); } catch (e) { state.me = null; }
-  buildJoin(); buildHost(); touchIcon();
+  buildGuide(); buildJoin(); buildHost(); touchIcon();
   $("joinBtn").onclick = join;
   $("nJoin").onclick = function () { setView("join"); }; $("nStation").onclick = function () { setView("station"); };
   $("nLine").onclick = function () { setView("line"); }; $("nHost").onclick = function () { setView("host"); };
