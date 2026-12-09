@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* ============ 自動換新版（獨立一段，放在最前面；其他程式出錯它也會跑） ============ */
-const APP_VERSION = "6";
+const APP_VERSION = "7";
 (function () {
   try {
     if (!/^https?:$/.test(location.protocol)) return;   // 本機檔案不檢查
@@ -330,6 +330,11 @@ body.tense:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:4
 .vrow{display:flex;justify-content:space-between;font-size:14px;padding:3px 4px;border-bottom:1px dashed #eadfcf}
 .vrow.top{font-weight:900;color:#c2410c}
 #v-host input[type=number]{margin-top:8px}
+.lineup{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.mb{position:relative;border:3px solid #e6dccb;border-radius:14px;background:#fff;padding:4px;cursor:pointer;touch-action:manipulation;transition:transform .15s}
+.mb svg{display:block;width:100%;max-width:70px;margin:0 auto}
+.mb.on{border-color:var(--pri);background:#fff3e6;transform:translateY(-3px)}
+.mb .tk{position:absolute;top:2px;right:6px;font-size:18px;color:#2a9d55;font-weight:900}
 </style>
 </head>
 <body>
@@ -448,6 +453,9 @@ const DRINKS = [
   { n: "山竹草本飲", nick: "山竹草本", e: "🍇", c: "#b0609f", rec: { herb: 2, mangosteen: 2, syrup: 1, ice: 1 }, brix: [8, 1], ml: [380, 10], ph: [4.2, 0.4] }
 ];
 const CUSTOMERS = ["晴天商行", "海風咖啡", "小雨便利店", "山頂民宿", "星河書店", "暖陽早餐", "轉角花店", "月光餐酒館", "雲朵烘焙", "北風健身房"];
+/* 每杯批發單價（元）；外銷訂單 1.5 倍。收入＝杯數 × 單價，出錯會被扣錢 */
+const PRICE = { "珍珠奶茶": 180, "氣泡調飲": 200, "蘆薈飲": 170, "爆珠果茶": 220, "電解質粉包": 160, "能量飲料": 240, "高蛋白飲料": 260, "山竹草本飲": 250 };
+const DESTS = [{ n: "日本 東京", f: "🇯🇵" }, { n: "美國 洛杉磯", f: "🇺🇸" }, { n: "德國 漢堡", f: "🇩🇪" }, { n: "新加坡", f: "🇸🇬" }, { n: "澳洲 雪梨", f: "🇦🇺" }, { n: "英國 倫敦", f: "🇬🇧" }];
 /* ============ 設定區結束 ============ */
 
 const $ = function (id) { return document.getElementById(id); };
@@ -553,6 +561,8 @@ function spec(rid, team, no) {
   const r = rng(seedKey(rid, team, no));
   const drinks = DRINKS, drink = drinks[Math.floor(r() * drinks.length)];
   const qty = 1 + Math.floor(r() * 4), cold = r() < 0.5, cust = pick(r, CUSTOMERS);
+  const intl = r() < 0.4, dest = pick(r, DESTS), urgent = r() < 0.5, mode = intl ? (urgent ? "air" : "sea") : "truck", days = urgent ? 5 : 45;
+  const amount = Math.round(PRICE[drink.n] * qty * (intl ? 1.5 : 1));
   /* 客戶來單訊息：用暱稱、偶爾更正杯數、偶爾提到別張單 */
   const revised = r() < 0.25; let q0 = qty;
   if (revised) { do { q0 = 1 + Math.floor(r() * 4); } while (q0 === qty); }
@@ -562,11 +572,13 @@ function spec(rid, team, no) {
   const tail = cold ? ["路上要保冷（冷藏）。", "請冷藏送。"][tm % 2] : ["常溫配送就好。", "不用冰，常溫送。"][tm % 2];
   const rev = revised ? "（更正：原本說 " + q0 + " 杯，現在改成 " + qty + " 杯。）" : "";
   const chat = r() < 0.3 ? "　另外同事那張單是 " + pick(r, others).nick + "，別搞混。" : "";
-  const msg = "「" + base + "。" + tail + rev + chat + "」";
+  const ex = intl ? "　這張是外銷單，要寄到" + dest.f + dest.n + "，" + (urgent ? "客戶急著開賣，5 天內一定要到！" : "不趕時間，45 天內到就好，運費省一點。") : "";
+  const msg = "「" + base + "。" + tail + ex + rev + chat + "」";
   const opts = shuffle(r, [drink].concat(shuffle(r, others).slice(0, 3)));
   const code = codeOf(team, no), no2 = no > 1 ? no - 1 : no + 1;
   const oc = shuffle(r, CUSTOMERS.filter(function (x) { return x !== cust; }));
-  const labels = shuffle(r, [{ cust: cust, code: code }, { cust: oc[0], code: code }, { cust: cust, code: codeOf(team, no2) }]);
+  const dn = intl ? dest.n : "", od = shuffle(r, DESTS.filter(function (x) { return x !== dest; }))[0];
+  const labels = shuffle(r, [{ cust: cust, code: code, dest: dn }, { cust: oc[0], code: code, dest: dn }, { cust: cust, code: codeOf(team, no2), dest: dn }, intl ? { cust: cust, code: code, dest: od.n } : { cust: oc[1], code: codeOf(team, no2), dest: "" }]);
   const types = shuffle(r, ["prep", "mix", "qc", "ship"]).slice(0, 1);
   const decoys = types.map(function (t) {
     const same = r() < 0.35, dd = same ? drink : pick(r, others); let dq = 1 + Math.floor(r() * 4), dc = r() < 0.5;
@@ -574,7 +586,7 @@ function spec(rid, team, no) {
     return { type: t, d: dd, q: dq, c: dc };
   });
   const need = {}; Object.keys(drink.rec).forEach(function (k) { need[k] = drink.rec[k] * qty * 10; });
-  return { rid: rid, team: team, no: no, drink: drink, qty: qty, cold: cold, cust: cust, size: qty <= 2 ? 2 : (qty <= 4 ? 4 : 6), code: code, msg: msg, opts: opts, labels: labels, decoys: decoys, need: need, iceNeed: cold ? Math.ceil(qty / 2) : 0 };
+  return { rid: rid, team: team, no: no, drink: drink, qty: qty, cold: cold, cust: cust, size: qty <= 2 ? 2 : (qty <= 4 ? 4 : 6), code: code, msg: msg, opts: opts, labels: labels, decoys: decoys, need: need, iceNeed: cold ? Math.ceil(qty / 2) * (mode === "sea" ? 2 : 1) : 0, intl: intl, dest: dest, urgent: urgent, mode: mode, days: days, price: PRICE[drink.n], amount: amount };
 }
 function specOf(o) { return spec(o.data.roundId, o.data.team, o.data.no); }
 /* 品檢：2 個樣本 × 3 項檢測值；搖得越準，數值越接近標準 */
@@ -596,13 +608,14 @@ function readings(sp, acc, tries) {
   });
   return { samples: samples, ok: samples.every(function (rows) { return rows.every(function (x) { return x.ok; }); }) };
 }
-function calcScore(d, qty) {
-  let s = 50 + 30 * qty;
-  s -= 8 * (d.returns || 0); s -= 3 * (d.wrongBox || 0);
-  s -= 2 * (d.dispErr || 0); s -= 2 * (d.qcErr || 0); s -= 1 * (d.mixErr || 0);
-  return Math.max(10, s);
+function money(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
+/* 收入（元）：訂單金額 − 各種失誤的損失；單張最少保留 20% */
+function calcScore(d, sp) {
+  let s = sp.amount;
+  s -= 300 * (d.returns || 0); s -= 150 * (d.wrongBox || 0);
+  s -= 80 * (d.dispErr || 0); s -= 80 * (d.qcErr || 0); s -= 50 * (d.mixErr || 0);
+  return Math.max(Math.round(sp.amount * 0.2), s);
 }
-
 /* ---------- 隊伍狀態 ---------- */
 function phase() {
   const r = state.round; if (!r) return "none";
@@ -718,10 +731,11 @@ function bottleSVG(sp, tag, id) {
 }
 function countTo(el, v) {
   const from = +(el.dataset.v || 0); el.dataset.v = v;
-  if (from === v) { el.textContent = v; return; }
+  const F = el.classList.contains("sc") ? money : String;
+  if (from === v) { el.textContent = F(v); return; }
   el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump");
   const t0 = performance.now();
-  (function f(t) { const k = Math.min(1, (t - t0) / 600); el.textContent = Math.round(from + (v - from) * k); if (k < 1) requestAnimationFrame(f); })(t0);
+  (function f(t) { const k = Math.min(1, (t - t0) / 600); el.textContent = F(Math.round(from + (v - from) * k)); if (k < 1) requestAnimationFrame(f); })(t0);
 }
 function cartonSVG(size, cold) {
   const s = size === 2 ? 0.75 : size === 4 ? 0.9 : 1.05, w = 90 * s, h = 62 * s;
@@ -869,38 +883,38 @@ const GUIDE = {
   all: { short: "每一站都由你負責（人不夠時使用，每組最多 2 人）。" },
   order: {
     short: "核對客戶來單，把單據派到各工作區；可連續接單。",
-    steps: ["客戶來單會用暱稱，要看清楚飲品、杯數（有時會更正）、冷藏或常溫。", "① 核對來單：選飲品、調杯數、選溫層，三項都對才能往下。", "② 派單：5 張單據裡，4 張對的分別送到備料、調飲、品檢、出貨站；1 張舊單／錯單丟進「作廢區」。點單據再點區域，或直接拖過去。", "全部派好後按「全部派送」，各站會同時亮起；你可以馬上接下一張單。"],
-    score: ["核對錯誤、派錯單據：每次 -2 分。", "每組同時最多在製 3 張訂單；滿了要等前面的訂單往下走，有空位才能接新單。", "每張單要先派完，才能接下一張。"],
+    steps: ["客戶來單會用暱稱，要看清楚飲品、杯數（有時會更正）、冷藏或常溫；有些是外銷單，會提到目的地和交期。", "① 核對來單：選飲品、調杯數、選溫層，三項都對才能往下。", "② 派單：5 張單據裡，4 張對的分別送到備料、調飲、品檢、出貨站；1 張舊單／錯單丟進「作廢區」。點單據再點區域，或直接拖過去。", "全部派好後按「全部派送」，各站會同時亮起；你可以馬上接下一張單。"],
+    score: ["核對錯誤、派錯單據：每次扣 $80。", "每組同時最多在製 3 張訂單；滿了要等前面的訂單往下走，有空位才能接新單。", "每張單要先派完，才能接下一張。"],
     tips: ["「更正：原本說 N 杯」以最後的杯數為準。", "跟這張單的飲品、杯數或溫層對不上的，就是錯單。"]
   },
   prep: {
     short: "把原料量到剛剛好，送到調飲站。",
     steps: ["看需求清單：每種原料要幾 ml（配方 × 杯數 × 10ml）。", "選計量匙：大匙 50ml、中匙 20ml、小匙 10ml。", "拖曳（或點一下）原料倒進量杯，量杯最多 400ml。", "每種原料都「剛剛好」，按鈕才會亮起，按「送至調飲站」。"],
-    score: ["沒有直接扣分，但做太慢會拖累全隊。", "同時有幾張單排隊時，一次只做一張，做完才換下一張（單號小的先做）。"],
+    score: ["沒有直接扣錢，但做太慢會拖累全隊的收入。", "同時有幾張單排隊時，一次只做一張，做完才換下一張（單號小的先做）。"],
     tips: ["先用大匙倒大部分，再用中匙、小匙補尾數。", "不需要的原料不能倒；倒錯可用「撤回一匙」或「倒掉重來」。"]
   },
   mix: {
-    short: "依序倒入、攪拌、搖勻，做出一批飲料。",
-    steps: ["① 依順序把已送達的原料倒入搖杯（順序錯了不能倒）。", "② 在圓盤上用手指畫圈，攪拌 1 圈。", "③ 搖勻 3 次：指針進入綠色區塊時按「搖！」，綠區會移動。", "搖勻完成後按「送入待檢區」。"],
-    score: ["倒入順序錯：每次 -1 分。", "搖得越準，品質越高；品質高，品檢通常能一次合格。"],
+    short: "依序倒入、順逆攪拌、搖勻 5 次，做出一批飲料。",
+    steps: ["① 依順序把已送達的原料倒入搖杯。原料架上混有 2 種「不在配方裡」的原料，別點錯。", "② 在圓盤上用手指畫圈：先順時針 1 圈，再逆時針 1 圈（方向反了不算）。", "③ 搖勻 5 次：指針進入綠色區塊時按「搖！」，綠區比較窄、會移動，而且越搖越快。", "搖勻完成後按「送入待檢區」。"],
+    score: ["倒入順序錯、倒了配方外的原料：每次扣 $50。", "搖得越準，品質越高；品質高，品檢通常能一次合格。被退回重做，每次扣 $300。"],
     tips: ["看準綠區再按，不要亂點。", "被品檢退回的訂單會回到你這裡，要重做那一批。"]
   },
   qc: {
-    short: "檢查 2 個樣本、每個 3 項數值，判斷合格或不合格。",
-    steps: ["掃描完成後，看樣本 A、B 各 3 項檢測值：糖度、容量、溫度。", "對照每一項的「合格範圍」（剛好等於邊界也算合格），點 ✓（合格）或 ✗（不合格）。", "6 項都標完，按「送出判定」。"],
-    score: ["判斷錯誤：每次 -2 分，而且要重新標。", "全部合格才放行；只要有一項不合格，就會退回調飲（該單 -8 分）。"],
-    tips: ["兩個瓶子都要看，點上方瓶子可以切換。", "系統只告訴你錯幾項、在哪個樣本，要自己找出哪一項。"]
+    short: "先從輸送帶挑出合格成品，再檢查數值判斷合格或不合格。",
+    steps: ["① 挑出合格品：輸送帶上有 6 個成品，混了錯誤的（飲品不對、單號不對、液位不足、沒有瓶蓋）。只選「這張單」的合格品，數量等於訂單杯數，選好按確認。", "② 檢測數值：看樣本 A、B 各 3 項檢測值：糖度、容量、溫度。", "對照每一項的「合格範圍」（剛好等於邊界也算合格），點 ✓（合格）或 ✗（不合格）。", "6 項都標完，按「送出判定」。"],
+    score: ["挑選錯誤、判斷錯誤：每次扣 $80，而且要重做。", "全部合格才放行；只要有一項不合格，就會退回調飲（該單扣 $300）。"],
+    tips: ["挑選時要四樣都看：飲品圖案、單號、液位、有沒有蓋子。", "系統只告訴你錯幾個，要自己找出哪一個。"]
   },
   ship: {
-    short: "選對紙箱、標籤、杯數、保冷劑，檢查通過才能出貨。",
-    steps: ["紙箱：1～2 杯用 2 杯裝、3～4 杯用 4 杯裝，還要分冷藏／常溫。", "標籤：客戶名和單號都要和訂單一樣。", "裝杯：放進箱子的杯數要和訂單相同。", "保冷劑：冷藏每 2 杯放 1 個（不足 2 杯進位），常溫不放。", "按「封箱檢查並出貨」，全部正確才會封箱出貨。"],
-    score: ["檢查沒過：每次 -3 分，會列出哪些項目不對，修正前不能出貨。"],
-    tips: ["先看訂單上的杯數和溫層，再一項項設定。", "標籤要看清楚，常有客戶名或單號只錯一個的標籤。"]
+    short: "選對紙箱、標籤、杯數、保冷劑、運輸方式，檢查通過才能出貨。",
+    steps: ["紙箱：1～2 杯用 2 杯裝、3～4 杯用 4 杯裝，還要分冷藏／常溫。", "標籤：客戶名、單號都要和訂單一樣；外銷單還要有正確的目的地。", "裝杯：放進箱子的杯數要和訂單相同。保冷劑：冷藏每 2 杯放 1 個（不足 2 杯進位），常溫不放；走海運的冷藏單要加倍。", "運輸方式：國內單走陸運；外銷單看交期，趕的（5 天內）走空運，不趕的（45 天內）走海運。外銷單要附報關單，國內單不需要。", "按「封箱檢查並出貨」，全部正確才會封箱出貨。"],
+    score: ["檢查沒過：每次扣 $150，會列出哪些項目不對，修正前不能出貨。", "外銷單的訂單金額是 1.5 倍，但出錯的代價也更高。"],
+    tips: ["先看訂單上的目的地、交期、杯數和溫層，再一項項設定。", "標籤要看清楚，常有客戶名、單號或目的地只錯一個的標籤。"]
   },
   rules: {
-    short: "每組最多 10 人、每個職位最多 2 人；接力做飲料比總分。",
-    steps: ["第 1～4 組可以直接選擇加入，每組最多 10 人；每組每個職位最多 2 人。", "訂單依序經過：接單 → 備料 → 調飲 → 品檢 → 包裝出貨。可以連續接單（每組同時最多在製 3 張），但每個職位一次只做一張，做完才換下一張。", "每組可能做的飲料：珍珠奶茶、氣泡調飲、蘆薈飲、爆珠果茶、電解質粉包、能量飲料、高蛋白飲料、山竹草本飲。", "主持人開賽後倒數 3 秒開始，時間到比賽結束。系統會記錄每個職位的作業時間，結束時公布各組最有效率的職位（VIP），再由主持人宣布冠軍。"],
-    score: ["每張訂單基本 50 分 + 每杯 30 分，各站失誤會扣分（單張最低 10 分）。", "退回 -8、接單／派單錯 -2、調飲順序錯 -1、品檢標錯 -2、出貨檢查沒過 -3。", "排名看總分，同分比完成杯數。", "效率＝標準作業時間 ÷ 實際平均耗時；每組效率最高的職位是 VIP。"],
+    short: "每組最多 10 人、每個職位最多 2 人；接力做飲料比總收入。",
+    steps: ["第 1～4 組可以直接選擇加入，每組最多 10 人；每組每個職位最多 2 人。", "訂單依序經過：接單 → 備料 → 調飲 → 品檢 → 包裝出貨。可以連續接單（每組同時最多在製 3 張），但每個職位一次只做一張，做完才換下一張。", "每組可能做的飲料：珍珠奶茶、氣泡調飲、蘆薈飲、爆珠果茶、電解質粉包、能量飲料、高蛋白飲料、山竹草本飲。部分訂單是外銷單，要安排空運或海運。", "主持人開賽後倒數 3 秒開始，時間到比賽結束。系統會記錄每個職位的作業時間，結束時公布各組最有效率的職位（VIP），再由主持人宣布冠軍。"],
+    score: ["每張訂單的收入 ＝ 杯數 × 飲品批發單價（外銷 1.5 倍），各站失誤會被扣錢（單張最低保留 20%）。", "退回重做 -$300、出貨檢查沒過 -$150、接單／派單錯 -$80、品檢挑選／標錯 -$80、調飲出錯 -$50。", "排名看總收入，收入相同比完成杯數。", "效率＝標準作業時間 ÷ 實際平均耗時；每組效率最高的職位是 VIP。"],
     tips: ["人不夠時可選「兼任全部」，工站上方可自行切換。", "卡關的工站在「工廠總覽」會閃紅燈，快去支援。", "右下角 🔊 可開關背景音樂與音效；最後 1 分鐘、30 秒全員同步倒數提示。"]
   }
 };
@@ -963,7 +977,7 @@ function renderStation() {
   if (ph === "countdown") { box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">🚦</div><h2>準備開賽！</h2><p>各就各位。</p></div>'; bind(); return; }
   if (ph === "ended") {
     const st = teamStats(me.team);
-    box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">🏁</div><h2>比賽結束</h2><p>你們組完成 <b>' + st.done + "</b> 單、<b>" + st.cups + "</b> 杯，總分 <b>" + st.score + '</b>。<br>到「🏭 工廠總覽」看排名，等主持人宣布冠軍！</p><button class="big" id="vipBtn" type="button">👑 看各組最有效率的職位</button></div>';
+    box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">🏁</div><h2>比賽結束</h2><p>你們組完成 <b>' + st.done + "</b> 單、<b>" + st.cups + "</b> 杯，總收入 <b>" + money(st.score) + '</b>。<br>到「🏭 工廠總覽」看排名，等主持人宣布冠軍！</p><button class="big" id="vipBtn" type="button">👑 看各組最有效率的職位</button></div>';
     bind(); $("vipBtn").onclick = function () { showVip(false); }; return;
   }
   /* 比賽進行中 */
@@ -1036,7 +1050,7 @@ function viewOrder(body, me, ctx) {
     $("chk").onclick = function () {
       const bad = [];
       if (mine.drink !== sp.drink.n) bad.push("飲品"); if (mine.qty !== sp.qty) bad.push("杯數"); if (mine.cold !== sp.cold) bad.push("溫層");
-      if (bad.length) { err++; $("hint").className = "hint bad"; $("hint").textContent = "❌ " + bad.join("、") + " 和來單對不上，請重看訊息（-2 分）。"; shake($("chk")); toast("核對有誤：" + bad.join("、"), "bad"); return; }
+      if (bad.length) { err++; $("hint").className = "hint bad"; $("hint").textContent = "❌ " + bad.join("、") + " 和來單對不上，請重看訊息（-$80）。"; shake($("chk")); toast("核對有誤：" + bad.join("、"), "bad"); return; }
       toast("來單核對無誤 ✔", "good"); step2();
     };
   }
@@ -1054,7 +1068,7 @@ function viewOrder(body, me, ctx) {
       const slot = slotEl.dataset.slot, ok = c.decoy ? slot === "trash" : slot === c.type;
       if (!ok) {
         err++; shake(el); shake(slotEl); $("hint").className = "hint bad";
-        $("hint").textContent = c.decoy && slot !== "trash" ? "❌ 這張跟來單不一樣（舊單／錯單），不能派出去（-2 分）。" : (!c.decoy && slot === "trash" ? "❌ 這張是對的單，不能作廢（-2 分）。" : "❌ 這張單據不屬於這個工作區（-2 分）。");
+        $("hint").textContent = c.decoy && slot !== "trash" ? "❌ 這張跟來單不一樣（舊單／錯單），不能派出去（-$80）。" : (!c.decoy && slot === "trash" ? "❌ 這張是對的單，不能作廢（-$80）。" : "❌ 這張單據不屬於這個工作區（-$80）。");
         toast("派錯了！", "bad"); return;
       }
       SND.fx(slot === "trash" ? "trash" : "whoosh");
@@ -1147,6 +1161,7 @@ function viewPrep(body, me, o) {
 function viewMix(body, me, o) {
   const sp = specOf(o), keys = Object.keys(sp.drink.rec), amounts = (o.data.prep && o.data.prep.amounts) || sp.need, TK = o.id + "|mix"; t0Of(TK);
   const total = keys.reduce(function (s, k) { return s + (amounts[k] || 0); }, 0) || 1;
+  const dr = rng(seedKey(sp.rid, sp.team, sp.no) + "|dec"), decoy = shuffle(dr, Object.keys(ING).filter(function (k) { return keys.indexOf(k) < 0; })).slice(0, 2), btnKeys = shuffle(dr, keys.concat(decoy));
   let step = 0, mixErr = 0; const layers = [];
   body.innerHTML = '<div class="panel stepIn"><h3>🍹 調飲站　<small>' + sp.code + "：" + sp.drink.e + sp.drink.n + "</small>" + qNote(me, "調飲") + "</h3>" + (o.data.returns > 0 ? '<div class="hint bad">⚠ 品檢退回，重新調製這一批！</div>' : "") +
     '<div style="font-weight:800;font-size:14px">已送達原料：</div><div class="need">' + keys.map(function (k) { return '<span class="n ok">' + ING[k].e + ING[k].n + " " + amounts[k] + "ml</span>"; }).join("") + "</div>" +
@@ -1156,7 +1171,7 @@ function viewMix(body, me, o) {
   }
   function drawSteps() { $("steps").innerHTML = keys.map(function (k, i) { return '<span class="s ' + (i < step ? "done" : (i === step ? "now" : "")) + '">' + (i + 1) + "." + ING[k].e + ING[k].n + "</span>"; }).join(""); }
   function pourPhase() {
-    $("act").innerHTML = '<div style="text-align:center;font-weight:800;margin-bottom:6px">① 依序倒入（順序錯了會被扣分）</div><div class="grid g3" id="pbtns">' + keys.map(function (k) { return '<button type="button" class="ing" data-k="' + k + '" style="touch-action:manipulation"><span class="ib" style="background:' + ING[k].c + '">' + ING[k].e + "</span>倒入 " + ING[k].n + "<br><small>" + amounts[k] + "ml</small></button>"; }).join("") + "</div>";
+    $("act").innerHTML = '<div style="text-align:center;font-weight:800;margin-bottom:6px">① 依序倒入（原料架上混有不在配方裡的原料，順序或原料錯了都會被扣錢）</div><div class="grid g3" id="pbtns">' + btnKeys.map(function (k) { return '<button type="button" class="ing" data-k="' + k + '" style="touch-action:manipulation"><span class="ib" style="background:' + ING[k].c + '">' + ING[k].e + "</span>倒入 " + ING[k].n + "<br><small>" + (amounts[k] || 40) + "ml</small></button>"; }).join("") + "</div>";
     $("pbtns").onclick = function (e) {
       const b = e.target.closest("[data-k]"); if (!b) return; const k = b.dataset.k;
       if (k === keys[step]) {
@@ -1165,41 +1180,46 @@ function viewMix(body, me, o) {
         layers.push({ c: ING[k].c, u: amounts[k] }); step++;
         setTimeout(function () { drawShaker(); }, 350); drawSteps(); $("hint").textContent = "";
         if (step >= keys.length) setTimeout(stirPhase, 700);
-      } else { mixErr++; SND.fx("bad"); shake(b); $("hint").className = "hint bad"; $("hint").textContent = "順序不對！現在要先加「" + ING[keys[step]].n + "」（-1 分）。"; }
+      } else if (keys.indexOf(k) < 0) { mixErr++; SND.fx("bad"); shake(b); $("hint").className = "hint bad"; $("hint").textContent = "「" + ING[k].n + "」不在這杯的配方裡！（-$50）"; }
+      else { mixErr++; SND.fx("bad"); shake(b); $("hint").className = "hint bad"; $("hint").textContent = "順序不對！現在要先加「" + ING[keys[step]].n + "」（-$50）。"; }
     };
     drawShaker(); drawSteps();
   }
   function stirPhase() {
     drawSteps();
-    $("act").innerHTML = '<div style="text-align:center;font-weight:800">② 攪拌：用手指在圓盤上畫圈，攪 1 圈</div><div class="stirpad" id="pad"><div class="prog" id="prog"></div><div class="spoon" id="spoon">🥄</div><div class="pt" id="pt">0.0 / 1 圈</div></div>';
-    const pad = $("pad"); let last = null, accum = 0, done = false;
+    $("act").innerHTML = '<div style="text-align:center;font-weight:800">② 攪拌：先「順時針」畫 1 圈，再「逆時針」畫 1 圈（方向反了不算）</div><div class="stirpad" id="pad"><div class="prog" id="prog"></div><div class="spoon" id="spoon">🥄</div><div class="pt" id="pt">順時針 0.0 / 1 圈</div></div>';
+    const pad = $("pad"); let last = null, accum = 0, done = false, dirI = 0;
     const ang = function (e) { const r = pad.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); };
     pad.addEventListener("pointerdown", function (e) { e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (x) {} last = ang(e); });
     pad.addEventListener("pointermove", function (e) {
       if (last === null || done) return;
-      const a = ang(e); let d = a - last; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; last = a; accum += Math.abs(d);
+      const a = ang(e); let d = a - last; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; last = a;
+      const req = dirI === 0 ? 1 : -1; if (d * req > 0) accum += Math.abs(d);
       const turns = accum / (2 * Math.PI);
       $("spoon").style.transform = "rotate(" + (a * 180 / Math.PI + 90) + "deg)";
-      $("prog").style.background = "conic-gradient(#14b8a6 " + Math.min(360, turns * 360) + "deg,#eee 0)";
-      $("pt").textContent = Math.min(1, turns).toFixed(1) + " / 1 圈"; $("shaker").classList.add("stirring"); SND.fx("swish");
-      if (turns >= 1) { done = true; $("shaker").classList.remove("stirring"); toast("攪拌完成！", "good"); setTimeout(shakePhase, 500); }
+      $("prog").style.background = "conic-gradient(" + (dirI === 0 ? "#14b8a6" : "#8b5cf6") + " " + Math.min(360, turns * 360) + "deg,#eee 0)";
+      $("pt").textContent = (dirI === 0 ? "順時針 " : "逆時針 ") + Math.min(1, turns).toFixed(1) + " / 1 圈"; $("shaker").classList.add("stirring"); SND.fx("swish");
+      if (turns >= 1) {
+        if (dirI === 0) { dirI = 1; accum = 0; toast("順時針完成！換逆時針", "good"); $("pt").textContent = "逆時針 0.0 / 1 圈"; }
+        else { done = true; $("shaker").classList.remove("stirring"); toast("攪拌完成！", "good"); setTimeout(shakePhase, 500); }
+      }
     });
     const end = function () { last = null; if ($("shaker")) $("shaker").classList.remove("stirring"); };
     pad.addEventListener("pointerup", end); pad.addEventListener("pointercancel", end);
   }
   function shakePhase() {
-    $("act").innerHTML = '<div style="text-align:center;font-weight:800">③ 搖勻：指針進入綠色區塊時按「搖！」，共 3 下（綠區會移動）</div><div class="meter"><div class="zone" id="zone" style="width:30%"></div><div class="mk" id="mk"></div></div><div class="shots" id="shots">○ ○ ○</div><button class="big" id="shakeBtn" type="button">🫨 搖！</button>';
-    const spd = [0.9, 1.1, 1.3], hits = []; let cur = 0.5, center = 0.5, raf = 0; const t0 = performance.now();
-    function setZone() { center = 0.3 + Math.random() * 0.4; $("zone").style.left = (center * 100 - 15) + "%"; }
+    $("act").innerHTML = '<div style="text-align:center;font-weight:800">③ 搖勻：指針進入綠色區塊時按「搖！」，共 5 下（綠區會移動、越搖越快）</div><div class="meter"><div class="zone" id="zone" style="width:22%"></div><div class="mk" id="mk"></div></div><div class="shots" id="shots">○ ○ ○ ○ ○</div><button class="big" id="shakeBtn" type="button">🫨 搖！</button>';
+    const spd = [0.9, 1.1, 1.3, 1.5, 1.7], hits = []; let cur = 0.5, center = 0.5, raf = 0; const t0 = performance.now();
+    function setZone() { center = 0.25 + Math.random() * 0.5; $("zone").style.left = (center * 100 - 11) + "%"; }
     setZone(); $("shaker").classList.add("shaking");
-    const loop = function (now) { const x = ((now - t0) / 1000 * spd[Math.min(hits.length, 2)]) % 2; cur = x < 1 ? x : 2 - x; const mk = $("mk"); if (mk) mk.style.left = cur * 100 + "%"; raf = requestAnimationFrame(loop); };
+    const loop = function (now) { const x = ((now - t0) / 1000 * spd[Math.min(hits.length, 4)]) % 2; cur = x < 1 ? x : 2 - x; const mk = $("mk"); if (mk) mk.style.left = cur * 100 + "%"; raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop); cleanups.push(function () { cancelAnimationFrame(raf); });
     $("shakeBtn").addEventListener("pointerdown", function (e) {
-      e.preventDefault(); if (hits.length >= 3) return;
-      const c = Math.max(0, 1 - Math.abs(cur - center) / 0.8); hits.push(c); SND.fx("shake", c);
-      $("shots").textContent = [0, 1, 2].map(function (i) { return i < hits.length ? (hits[i] > 0.8 ? "⭐" : (hits[i] > 0.5 ? "👍" : "💦")) : "○"; }).join(" ");
+      e.preventDefault(); if (hits.length >= 5) return;
+      const c = Math.max(0, 1 - Math.abs(cur - center) / 0.55); hits.push(c); SND.fx("shake", c);
+      $("shots").textContent = [0, 1, 2, 3, 4].map(function (i) { return i < hits.length ? (hits[i] > 0.8 ? "⭐" : (hits[i] > 0.5 ? "👍" : "💦")) : "○"; }).join(" ");
       shake($("shaker")); $("hint").className = "hint " + (c > 0.8 ? "good" : (c > 0.5 ? "" : "bad")); $("hint").textContent = c > 0.8 ? "搖得漂亮！" : (c > 0.5 ? "還行，再準一點" : "偏掉了～");
-      if (hits.length < 3) { setZone(); return; }
+      if (hits.length < 5) { setZone(); return; }
       cancelAnimationFrame(raf); $("shaker").classList.remove("shaking");
       const mean = hits.reduce(function (s, v) { return s + v; }, 0) / hits.length, acc = Math.max(0, Math.min(1, mean * 1.1 + 0.05 - 0.02 * mixErr));
       $("act").innerHTML = '<div style="text-align:center;font-size:20px;font-weight:900;margin:8px 0">搖勻品質 ' + Math.round(acc * 100) + '%</div><button class="big green" id="sendMix" type="button">送入待檢區 ▶</button>';
@@ -1213,64 +1233,110 @@ function viewMix(body, me, o) {
   pourPhase();
 }
 
-/* —— 品檢：2 個樣本 × 3 項檢測值，逐項判斷合格／不合格 —— */
+/* —— 品檢：① 從輸送帶上挑出合格成品 ② 2 個樣本 × 3 項檢測值逐項判斷 —— */
+function miniBottle(b, i) {
+  const top = 100 - 68 * b.fill, short = b.code.slice(-3);
+  return '<svg viewBox="0 0 60 110"><defs><clipPath id="mc' + i + '"><path d="M8 40 q0 -8 12 -8 h20 q12 0 12 8 v52 q0 8 -8 8 h-28 q-8 0 -8 -8z"/></clipPath></defs>' +
+    '<rect x="20" y="22" width="20" height="10" fill="#e5e0ea"/>' +
+    (b.cap ? '<rect x="18" y="8" width="24" height="14" rx="4" fill="#ff6b35"/>' : '<rect x="18" y="8" width="24" height="14" rx="4" fill="none" stroke="#bbb" stroke-dasharray="3 3"/>') +
+    '<g clip-path="url(#mc' + i + ')"><rect x="0" y="30" width="60" height="75" fill="#fff"/><rect x="0" y="' + top.toFixed(1) + '" width="60" height="' + (105 - top).toFixed(1) + '" fill="' + b.drink.c + '"/></g>' +
+    '<path d="M8 40 q0 -8 12 -8 h20 q12 0 12 8 v52 q0 8 -8 8 h-28 q-8 0 -8 -8z" fill="none" stroke="#8c7b96" stroke-width="3"/>' +
+    '<rect x="12" y="56" width="36" height="32" rx="5" fill="#fffffff2"/><text x="30" y="70" text-anchor="middle" font-size="13">' + b.drink.e + '</text><text x="30" y="82" text-anchor="middle" font-size="8" font-weight="900" fill="#2b2140">' + b.code.slice(0, 2) + "-" + short + "</text></svg>";
+}
 function viewQc(body, me, o) {
   const sp = specOf(o), d = o.data, mix = d.mix || { acc: 0.85, tries: 1 }, rd = readings(sp, mix.acc, mix.tries), TK = o.id + "|qc"; t0Of(TK);
   const marks = [[null, null, null], [null, null, null]], tag = ["樣本 A", "樣本 B"]; let cur = 0, qerr = 0, locked = false;
-  body.innerHTML = '<div class="panel qcwrap stepIn" id="qcp"><h3>🔍 品檢站　<small>' + sp.code + "（第 " + mix.tries + " 次送檢）</small>" + qNote(me, "品檢") + '</h3><div class="hint" style="margin:0 0 6px">每個樣本有 3 項檢測值。逐項對照「合格範圍」，點 ✓（合格）或 ✗（不合格）。6 項都標完才能送出，判斷錯誤要重標。</div>' +
-    '<div class="scanrow">' + [0, 1].map(function (i) { return '<div class="bwrap' + (i === 0 ? " sel" : "") + '" data-b="' + i + '">' + bottleSVG(sp, tag[i], i) + '<div class="laser"></div><div class="bt" id="bt' + i + '"></div></div>'; }).join("") + '</div>' +
-    '<div id="rows" class="scan"></div><button class="big" id="sub" type="button" disabled>送出判定</button><div class="hint" id="hint"></div></div>';
-  function showVal(x) { return x.v.toFixed(x.dec) + " " + x.u; }
-  function rangeTxt(x) { return x.lo.toFixed(x.dec) + "～" + x.hi.toFixed(x.dec) + " " + x.u; }
-  function drawRows() {
-    $("rows").innerHTML = '<div style="font-weight:900;margin:6px 0">' + tag[cur] + '</div>' + rd.samples[cur].map(function (x, i) {
-      return '<div class="qrow"><div class="qn">' + x.n + '</div><div class="qv">' + showVal(x) + '</div><div class="qr">合格 ' + rangeTxt(x) + '</div><div class="qm"><button type="button" class="m1' + (marks[cur][i] === 1 ? " on" : "") + '" data-i="' + i + '" data-m="1">✓</button><button type="button" class="m0' + (marks[cur][i] === 0 ? " on" : "") + '" data-i="' + i + '" data-m="0">✗</button></div></div>';
-    }).join("");
-    let all = 0; [0, 1].forEach(function (b) { const n = marks[b].filter(function (m) { return m !== null; }).length; all += n; $("bt" + b).textContent = tag[b] + " " + n + "/3"; });
-    $("sub").disabled = all < 6;
+  /* ① 挑選：輸送帶上 6 個成品，只有符合這張單的才是合格品 */
+  const R = rng(seedKey(sp.rid, sp.team, sp.no) + "|pk|" + mix.tries), others = DRINKS.filter(function (x) { return x !== sp.drink; });
+  const nBad = 6 - sp.qty, kinds = shuffle(R, ["drink", "fill", "cap", "code", "drink", "fill"]), wrongCode = codeOf(sp.team, sp.no > 1 ? sp.no - 1 : sp.no + 1);
+  let list = []; for (let i = 0; i < sp.qty; i++) list.push({ drink: sp.drink, fill: 0.9, cap: true, code: sp.code, ok: true });
+  for (let j = 0; j < nBad; j++) {
+    const k = kinds[j % kinds.length], b = { drink: sp.drink, fill: 0.9, cap: true, code: sp.code, ok: false };
+    if (k === "drink") b.drink = pick(R, others); else if (k === "fill") b.fill = 0.7; else if (k === "cap") b.cap = false; else b.code = wrongCode;
+    list.push(b);
   }
-  const scanT = setTimeout(function () { $("rows").classList.remove("scan"); }, 1300); cleanups.push(function () { clearTimeout(scanT); });
-  SND.fx("scan");
-  Array.prototype.forEach.call(document.querySelectorAll(".bwrap"), function (w) { w.onclick = function () { cur = +w.dataset.b; Array.prototype.forEach.call(document.querySelectorAll(".bwrap"), function (x) { x.classList.toggle("sel", x === w); }); drawRows(); }; });
-  $("rows").onclick = function (e) { const b = e.target.closest("[data-m]"); if (!b || locked) return; marks[cur][+b.dataset.i] = +b.dataset.m; SND.fx(+b.dataset.m ? "mark1" : "mark0"); drawRows(); };
-  $("sub").onclick = function () {
-    if (locked) return;
-    const bad = []; rd.samples.forEach(function (rows, b) { rows.forEach(function (x, i) { if (marks[b][i] !== (x.ok ? 1 : 0)) bad.push(b); }); });
-    if (bad.length) {
-      qerr++; const who = bad.filter(function (v, i) { return bad.indexOf(v) === i; }).map(function (b) { return tag[b]; }).join("、");
-      $("hint").className = "hint bad"; $("hint").textContent = "❌ 有 " + bad.length + " 項判斷不正確（" + who + "），請重新核對（-2 分）。"; shake($("qcp")); toast("判斷有誤，請重新核對", "bad"); return;
+  list = shuffle(R, list);
+  function pickPhase() {
+    const sel = {};
+    body.innerHTML = '<div class="panel qcwrap stepIn" id="qcp"><h3>🔍 品檢站　<small>' + sp.code + "（第 " + mix.tries + " 次送檢）</small>" + qNote(me, "品檢") + '</h3><div class="hint" style="margin:0 0 6px">① 挑出合格品：輸送帶上有 6 個成品，混了錯誤的。只有「這張單」的合格品才能留下：<b>' + sp.drink.e + sp.drink.n + "、單號 " + sp.code + "、液位飽滿、有瓶蓋</b>，共 <b>" + sp.qty + "</b> 個。點選合格品再按確認。</div>" +
+      '<div class="lineup" id="lineup">' + list.map(function (b, i) { return '<button type="button" class="mb" data-i="' + i + '">' + miniBottle(b, i) + '<span class="tk"></span></button>'; }).join("") + '</div><button class="big" id="pickGo" type="button" disabled>確認挑選（已選 0 / ' + sp.qty + ')</button><div class="hint" id="hint"></div></div>';
+    $("lineup").onclick = function (e) {
+      const b = e.target.closest(".mb"); if (!b || locked) return; const i = +b.dataset.i; sel[i] = !sel[i]; SND.fx(sel[i] ? "pick" : "tap");
+      b.classList.toggle("on", !!sel[i]); b.querySelector(".tk").textContent = sel[i] ? "✔" : "";
+      const n = Object.keys(sel).filter(function (k) { return sel[k]; }).length; $("pickGo").textContent = "確認挑選（已選 " + n + " / " + sp.qty + ")"; $("pickGo").disabled = n === 0;
+    };
+    $("pickGo").onclick = function () {
+      if (locked) return;
+      let extra = 0, miss = 0; list.forEach(function (b, i) { if (sel[i] && !b.ok) extra++; if (!sel[i] && b.ok) miss++; });
+      if (extra || miss) {
+        qerr++; $("hint").className = "hint bad"; $("hint").textContent = "❌ 挑選有誤：選到 " + extra + " 個不合格品、漏掉 " + miss + " 個合格品，請再看清楚（-$80）。"; shake($("qcp")); toast("挑選有誤，請重新核對", "bad"); return;
+      }
+      toast("挑選正確 ✔ 進入檢測", "good"); measure();
+    };
+  }
+  function measure() {
+    body.innerHTML = '<div class="panel qcwrap stepIn" id="qcp"><h3>🔍 品檢站　<small>' + sp.code + "（第 " + mix.tries + " 次送檢）</small>" + qNote(me, "品檢") + '</h3><div class="hint" style="margin:0 0 6px">② 檢測數值：每個樣本有 3 項檢測值。逐項對照「合格範圍」，點 ✓（合格）或 ✗（不合格）。6 項都標完才能送出，判斷錯誤要重標。</div>' +
+      '<div class="scanrow">' + [0, 1].map(function (i) { return '<div class="bwrap' + (i === 0 ? " sel" : "") + '" data-b="' + i + '">' + bottleSVG(sp, tag[i], i) + '<div class="laser"></div><div class="bt" id="bt' + i + '"></div></div>'; }).join("") + '</div>' +
+      '<div id="rows" class="scan"></div><button class="big" id="sub" type="button" disabled>送出判定</button><div class="hint" id="hint"></div></div>';
+    function showVal(x) { return x.v.toFixed(x.dec) + " " + x.u; }
+    function rangeTxt(x) { return x.lo.toFixed(x.dec) + "～" + x.hi.toFixed(x.dec) + " " + x.u; }
+    function drawRows() {
+      $("rows").innerHTML = '<div style="font-weight:900;margin:6px 0">' + tag[cur] + '</div>' + rd.samples[cur].map(function (x, i) {
+        return '<div class="qrow"><div class="qn">' + x.n + '</div><div class="qv">' + showVal(x) + '</div><div class="qr">合格 ' + rangeTxt(x) + '</div><div class="qm"><button type="button" class="m1' + (marks[cur][i] === 1 ? " on" : "") + '" data-i="' + i + '" data-m="1">✓</button><button type="button" class="m0' + (marks[cur][i] === 0 ? " on" : "") + '" data-i="' + i + '" data-m="0">✗</button></div></div>';
+      }).join("");
+      let all = 0; [0, 1].forEach(function (b) { const n = marks[b].filter(function (m) { return m !== null; }).length; all += n; $("bt" + b).textContent = tag[b] + " " + n + "/3"; });
+      $("sub").disabled = all < 6;
     }
-    locked = true; const pass = rd.ok;
-    const st = document.createElement("div"); st.className = "stamp"; st.style.color = pass ? "#2a9d55" : "#e5383b"; st.style.borderColor = st.style.color; st.textContent = pass ? "合格" : "退回"; $("qcp").appendChild(st);
-    SND.fx("stamp"); setTimeout(function () { SND.fx(pass ? "pass" : "fail"); }, 250);
-    toast(pass ? "全數合格，放行！" : "判定正確：有不合格項目，退回調飲", pass ? "good" : "bad");
-    const x = addTm(o, "qc", takeTime(TK), me.name);
-    setTimeout(function () {
-      if (pass) writeRec(o, { stage: "出貨", qcErr: (d.qcErr || 0) + qerr, tm: x.tm, by: x.by }, "出貨中");
-      else writeRec(o, { stage: "調飲", returns: (d.returns || 0) + 1, qcErr: (d.qcErr || 0) + qerr, tm: x.tm, by: x.by }, "退回調飲");
-    }, 1000);
-  };
-  drawRows();
+    const scanT = setTimeout(function () { if ($("rows")) $("rows").classList.remove("scan"); }, 1300); cleanups.push(function () { clearTimeout(scanT); });
+    SND.fx("scan");
+    Array.prototype.forEach.call(document.querySelectorAll(".bwrap"), function (w) { w.onclick = function () { cur = +w.dataset.b; Array.prototype.forEach.call(document.querySelectorAll(".bwrap"), function (x) { x.classList.toggle("sel", x === w); }); drawRows(); }; });
+    $("rows").onclick = function (e) { const b = e.target.closest("[data-m]"); if (!b || locked) return; marks[cur][+b.dataset.i] = +b.dataset.m; SND.fx(+b.dataset.m ? "mark1" : "mark0"); drawRows(); };
+    $("sub").onclick = function () {
+      if (locked) return;
+      const bad = []; rd.samples.forEach(function (rows, b) { rows.forEach(function (x, i) { if (marks[b][i] !== (x.ok ? 1 : 0)) bad.push(b); }); });
+      if (bad.length) {
+        qerr++; const who = bad.filter(function (v, i) { return bad.indexOf(v) === i; }).map(function (b) { return tag[b]; }).join("、");
+        $("hint").className = "hint bad"; $("hint").textContent = "❌ 有 " + bad.length + " 項判斷不正確（" + who + "），請重新核對（-$80）。"; shake($("qcp")); toast("判斷有誤，請重新核對", "bad"); return;
+      }
+      locked = true; const pass = rd.ok;
+      const st = document.createElement("div"); st.className = "stamp"; st.style.color = pass ? "#2a9d55" : "#e5383b"; st.style.borderColor = st.style.color; st.textContent = pass ? "合格" : "退回"; $("qcp").appendChild(st);
+      SND.fx("stamp"); setTimeout(function () { SND.fx(pass ? "pass" : "fail"); }, 250);
+      toast(pass ? "全數合格，放行！" : "判定正確：有不合格項目，退回調飲", pass ? "good" : "bad");
+      const x = addTm(o, "qc", takeTime(TK), me.name);
+      setTimeout(function () {
+        if (pass) writeRec(o, { stage: "出貨", qcErr: (d.qcErr || 0) + qerr, tm: x.tm, by: x.by }, "出貨中");
+        else writeRec(o, { stage: "調飲", returns: (d.returns || 0) + 1, qcErr: (d.qcErr || 0) + qerr, tm: x.tm, by: x.by }, "退回調飲");
+      }, 1000);
+    };
+    drawRows();
+  }
+  pickPhase();
 }
 
-/* —— 包裝出貨：紙箱、標籤、杯數、保冷劑都對了才能封箱 —— */
+/* —— 包裝出貨：紙箱、標籤、杯數、保冷劑、運輸方式、報關文件都對了才能封箱 —— */
 function viewShip(body, me, o) {
   const sp = specOf(o), opts = [], TK = o.id + "|ship"; t0Of(TK); [2, 4, 6].forEach(function (s) { [true, false].forEach(function (c) { opts.push({ s: s, c: c }); }); });
-  let carton = null, label = null, cups = 0, ice = 0, fails = 0, sealing = false;
-  body.innerHTML = '<div class="panel stepIn"><h3>📦 包裝出貨　<small>' + sp.code + "</small>" + qNote(me, "出貨") + '</h3><div class="ticket" style="padding:8px;margin-bottom:10px"><div class="nm" style="font-size:20px">' + sp.drink.e + sp.drink.n + " × " + sp.qty + ' 杯</div><div class="sub" style="margin:0">客戶：' + esc(sp.cust) + "｜" + (sp.cold ? "❄ 冷藏" : "☀ 常溫") + "｜單號 " + sp.code + "</div></div>" +
+  const MODES = [["truck", "🚚", "國內陸運"], ["air", "✈️", "空運"], ["sea", "🚢", "海運"]];
+  let carton = null, label = null, cups = 0, ice = 0, fails = 0, sealing = false, mode = null, customs = null;
+  body.innerHTML = '<div class="panel stepIn"><h3>📦 包裝出貨　<small>' + sp.code + "</small>" + qNote(me, "出貨") + '</h3><div class="ticket" style="padding:8px;margin-bottom:10px"><div class="nm" style="font-size:20px">' + sp.drink.e + sp.drink.n + " × " + sp.qty + ' 杯</div><div class="sub" style="margin:0">客戶：' + esc(sp.cust) + "｜" + (sp.cold ? "❄ 冷藏" : "☀ 常溫") + "｜單號 " + sp.code + "</div>" +
+    '<div class="sub" style="margin:2px 0 0">' + (sp.intl ? "🌏 外銷：" + sp.dest.f + " " + sp.dest.n + "｜交期：" + sp.days + " 天內" : "🏠 國內配送（隔日到）") + "｜訂單金額 " + money(sp.amount) + "</div></div>" +
     '<label>① 選紙箱（依杯數與溫層）</label><div class="cartons" id="cartons">' + opts.map(function (x, i) { return '<button type="button" class="carton" data-i="' + i + '">' + cartonSVG(x.s, x.c) + "<br>" + x.s + " 杯裝・" + (x.c ? "冷藏" : "常溫") + "</button>"; }).join("") + "</div>" +
-    '<label>② 貼對出貨標籤</label><div class="grid g3" id="labels">' + sp.labels.map(function (l, i) { return '<button type="button" class="pick" data-l="' + i + '">' + esc(l.cust) + "<br><small>" + l.code + "</small></button>"; }).join("") + "</div>" +
+    '<label>② 貼對出貨標籤（客戶、單號、外銷目的地都要對）</label><div class="grid g2" id="labels">' + sp.labels.map(function (l, i) { return '<button type="button" class="pick" data-l="' + i + '">' + esc(l.cust) + "<br><small>" + l.code + (l.dest ? "｜" + l.dest : "") + "</small></button>"; }).join("") + "</div>" +
     '<label>③ 把成品裝進箱子</label><div class="boxv" id="boxv"><div class="boxin" id="boxin"></div><div class="boxlab" id="boxlab">（尚未貼標）</div></div>' +
     '<div class="row2"><button class="sm" id="cupP" type="button">＋ 放入一杯</button><button class="sm" id="cupM" type="button">－ 拿出一杯</button></div>' +
-    '<label>④ 保冷劑數量</label><div class="stepper"><button type="button" id="im">−</button><b id="iv">0</b><button type="button" id="ip">＋</button></div>' +
+    '<label>④ 保冷劑數量（冷藏每 2 杯 1 個；海運路途久，要加倍）</label><div class="stepper"><button type="button" id="im">−</button><b id="iv">0</b><button type="button" id="ip">＋</button></div>' +
+    '<label>⑤ 運輸方式（國內走陸運；外銷看交期：趕的走空運、不趕的走海運）</label><div class="grid g3" id="modes">' + MODES.map(function (m) { return '<button type="button" class="pick" data-m="' + m[0] + '"><span class="ic">' + m[1] + "</span>" + m[2] + "</button>"; }).join("") + "</div>" +
+    '<label>⑥ 報關文件（外銷才需要）</label><div class="grid g2" id="cust"><button type="button" class="pick" data-v="1"><span class="ic">📄</span>附報關單</button><button type="button" class="pick" data-v="0"><span class="ic">✖</span>不需要</button></div>' +
     '<button class="big green" id="shipBtn" type="button">🔒 封箱檢查並出貨</button><div class="hint" id="hint">全部設定好後按封箱檢查；有錯誤會被擋下，修正前不能出貨。</div></div>';
   function drawBox() {
     let h = ""; for (let i = 0; i < cups; i++) h += '<span class="cupin">' + sp.drink.e + "</span>"; for (let j = 0; j < ice; j++) h += '<span class="icepk">🧊</span>';
     $("boxin").innerHTML = h; $("iv").textContent = ice;
-    $("boxlab").textContent = label ? "🏷 " + label.cust + "｜" + label.code : "（尚未貼標）";
+    $("boxlab").textContent = label ? "🏷 " + label.cust + "｜" + label.code + (label.dest ? "｜" + label.dest : "") : "（尚未貼標）";
   }
   $("cartons").onclick = function (e) { const b = e.target.closest("[data-i]"); if (!b) return; carton = opts[+b.dataset.i]; SND.fx("box"); Array.prototype.forEach.call($("cartons").children, function (c) { c.className = "carton" + (c === b ? " on" : ""); }); };
   $("labels").onclick = function (e) { const b = e.target.closest("[data-l]"); if (!b) return; label = sp.labels[+b.dataset.l]; SND.fx("paper"); Array.prototype.forEach.call($("labels").children, function (c) { c.className = "pick" + (c === b ? " on" : ""); }); drawBox(); };
+  $("modes").onclick = function (e) { const b = e.target.closest("[data-m]"); if (!b) return; mode = b.dataset.m; SND.fx("pick"); Array.prototype.forEach.call($("modes").children, function (c) { c.className = "pick" + (c === b ? " on" : ""); }); };
+  $("cust").onclick = function (e) { const b = e.target.closest("[data-v]"); if (!b) return; customs = b.dataset.v === "1"; SND.fx("paper"); Array.prototype.forEach.call($("cust").children, function (c) { c.className = "pick" + (c === b ? " on" : ""); }); };
   $("cupP").onclick = function () { if (cups < 8) { cups++; SND.fx("plop"); drawBox(); } };
   $("cupM").onclick = function () { if (cups > 0) { cups--; SND.fx("whoosh"); drawBox(); } };
   $("ip").onclick = function () { if (ice < 5) { ice++; SND.fx("ice"); drawBox(); } };
@@ -1279,19 +1345,21 @@ function viewShip(body, me, o) {
     if (sealing) return;
     const bad = [];
     if (!carton || carton.s !== sp.size || carton.c !== sp.cold) bad.push("紙箱（尺寸或溫層不符）");
-    if (!label || label.cust !== sp.cust || label.code !== sp.code) bad.push("出貨標籤（客戶或單號不符）");
+    if (!label || label.cust !== sp.cust || label.code !== sp.code || label.dest !== (sp.intl ? sp.dest.n : "")) bad.push("出貨標籤（客戶、單號或目的地不符）");
     if (cups !== sp.qty) bad.push("杯數不符");
     if (ice !== sp.iceNeed) bad.push("保冷劑數量不符");
+    if (mode !== sp.mode) bad.push("運輸方式不符（看目的地與交期）");
+    if (customs !== sp.intl) bad.push("報關文件不符");
     if (bad.length) {
-      fails++; $("hint").className = "hint bad"; $("hint").innerHTML = "❌ 檢查不通過，修正前不能出貨（-3 分）：<br>" + bad.map(function (b) { return "・" + b; }).join("<br>");
+      fails++; $("hint").className = "hint bad"; $("hint").innerHTML = "❌ 檢查不通過，修正前不能出貨（-$150）：<br>" + bad.map(function (b) { return "・" + b; }).join("<br>");
       shake($("boxv")); toast("封箱檢查沒過", "bad"); return;
     }
     sealing = true; $("shipBtn").disabled = true; $("boxv").classList.add("sealed"); $("hint").className = "hint good"; $("hint").textContent = "封箱完成，出貨中…";
-    SND.fx("tape"); setTimeout(function () { SND.fx("truck"); }, 600);
-    const tr = document.createElement("div"); tr.className = "truck"; tr.textContent = "🚚💨"; document.body.appendChild(tr); setTimeout(function () { tr.remove(); }, 1300);
-    const d2 = Object.assign({}, o.data, { wrongBox: (o.data.wrongBox || 0) + fails }), score = calcScore(d2, sp.qty), x = addTm(o, "ship", takeTime(TK), me.name);
+    SND.fx("tape"); setTimeout(function () { SND.fx(sp.mode === "air" ? "plane" : (sp.mode === "sea" ? "ship" : "truck")); }, 600);
+    const tr = document.createElement("div"); tr.className = "truck"; tr.textContent = sp.mode === "air" ? "✈️💨" : (sp.mode === "sea" ? "🚢🌊" : "🚚💨"); document.body.appendChild(tr); setTimeout(function () { tr.remove(); }, 1300);
+    const d2 = Object.assign({}, o.data, { wrongBox: (o.data.wrongBox || 0) + fails }), score = calcScore(d2, sp), x = addTm(o, "ship", takeTime(TK), me.name);
     setTimeout(function () {
-      writeRec(o, { stage: "完成", wrongBox: d2.wrongBox, score: score, doneAt: new Date().toISOString(), tm: x.tm, by: x.by }, "已完成").then(function () { toast("🎉 出貨完成！+" + score + " 分", "good"); confetti(1800); });
+      writeRec(o, { stage: "完成", wrongBox: d2.wrongBox, score: score, doneAt: new Date().toISOString(), tm: x.tm, by: x.by }, "已完成").then(function () { toast("🎉 出貨完成！收入 " + money(score), "good"); confetti(1800); });
     }, 900);
   };
   drawBox();
@@ -1371,7 +1439,7 @@ function showPodium() {
   const heights = [200, 150, 110], order = rk.length === 1 ? [0] : (rk.length === 2 ? [1, 0] : [1, 0, 2]);
   const ov = document.createElement("div"); ov.className = "overlay";
   ov.innerHTML = "<h2>🏆 冠軍出爐！</h2><div class=\"podium\">" + order.map(function (i) {
-    const x = rk[i]; return '<div class="c p' + (i + 1) + '"><div style="font-size:30px">' + ["🥇", "🥈", "🥉"][i] + "</div>" + x.t.e + " " + x.t.name + "<br>" + x.s.score + ' 分<div class="blk" style="height:' + heights[i] + "px;background:" + x.t.color + '">' + (i + 1) + "</div></div>";
+    const x = rk[i]; return '<div class="c p' + (i + 1) + '"><div style="font-size:30px">' + ["🥇", "🥈", "🥉"][i] + "</div>" + x.t.e + " " + x.t.name + "<br>" + money(x.s.score) + '<div class="blk" style="height:' + heights[i] + "px;background:" + x.t.color + '">' + (i + 1) + "</div></div>";
   }).join("") + '</div><button class="big" style="max-width:260px;margin-top:20px" type="button">下一頁：👑 VIP 頒獎</button><a href="#" class="skip" style="color:#fff;margin-top:12px">直接關閉</a>';
   ov.querySelector("button").onclick = function () { ov.remove(); showVip(true); };
   ov.querySelector(".skip").onclick = function (e) { e.preventDefault(); ov.remove(); };
@@ -1479,10 +1547,17 @@ function touchIcon() {
 const SND = (function () {
   let ctx = null, bgm = null, fx = null, noise = null, timer = null, nextT = 0, step = 0, isTense = false, lastSw = 0;
   let on = sGet("snd") !== "0";
-  const CH = [[60, 64, 67, 72], [57, 60, 64, 69], [53, 57, 60, 65], [55, 59, 62, 67]];   // 柔和的 C、Am、F、G 和弦
-  const ARP = [0, 1, 2, 3, 2, 1, 2, 3];
-  const MEL = [{ 0: 76, 6: 79, 10: 76 }, { 0: 72, 6: 76, 12: 74 }, { 0: 77, 6: 76, 10: 72 }, { 0: 74, 6: 71, 10: 79 }];
-  const mf = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
+  const BAR = [   // 8 小節循環（C－G－Am－F－C－G－F－G），每小節 16 步；b＝低音（根音、五度），ch＝和弦，m＝主旋律（步數→音高）
+  { b: [48, 55], ch: [60, 64, 67], m: { 0: 79, 3: 76, 6: 72, 8: 76, 10: 79, 12: 81, 14: 79 } },
+  { b: [43, 50], ch: [59, 62, 67], m: { 0: 74, 3: 71, 6: 67, 8: 71, 10: 74, 12: 77, 14: 74 } },
+  { b: [45, 52], ch: [60, 64, 69], m: { 0: 72, 2: 76, 4: 81, 6: 76, 8: 72, 10: 76, 12: 81, 14: 84 } },
+  { b: [41, 48], ch: [60, 65, 69], m: { 0: 81, 3: 77, 6: 72, 8: 77, 10: 81, 12: 79, 14: 77 } },
+  { b: [48, 55], ch: [60, 64, 67], m: { 0: 79, 2: 79, 4: 76, 6: 79, 8: 84, 12: 81, 14: 79 } },
+  { b: [43, 50], ch: [59, 62, 67], m: { 0: 79, 2: 77, 4: 74, 6: 77, 8: 79, 12: 71, 14: 74 } },
+  { b: [41, 48], ch: [60, 65, 69], m: { 0: 77, 2: 81, 4: 84, 6: 81, 8: 77, 10: 81, 12: 84, 14: 86 } },
+  { b: [43, 50], ch: [59, 62, 67], m: { 0: 83, 2: 79, 4: 74, 6: 79, 8: 83, 12: 79, 14: 67 } }
+];
+const mf = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
   function init() {
     if (ctx) return;
     try {
@@ -1508,20 +1583,21 @@ const SND = (function () {
     const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.02, dur / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(bp); bp.connect(g); g.connect(fx); s.start(t, Math.random() * 0.3); s.stop(t + dur + 0.05);
   }
-  function playStep(s, t) {
-    const bar = s >> 4, p = s & 15, ch = CH[bar];
-    if (p === 0) { ch.slice(0, 3).forEach(function (m) { tone(bgm, "sine", mf(m - 12), t, 3.2, 0.03, null, 0.5); }); tone(bgm, "sine", mf(ch[0] - 24), t, 1.4, 0.1, null, 0.05); }
-    if (p === 8) tone(bgm, "sine", mf(ch[0] - 17), t, 0.9, 0.07, null, 0.04);
-    if (p % 2 === 0) { const m = ch[ARP[(p / 2) % 8]]; tone(bgm, "sine", mf(m), t, 0.55, 0.07); tone(bgm, "sine", mf(m + 12), t, 0.25, 0.025); }
-    const n = MEL[bar][p]; if (n) tone(bgm, "triangle", mf(n), t, 0.9, 0.05, null, 0.03);
+  function playStep(s, t) {   // 8-bit 電玩風：方波主旋律、三角波跳躍低音、和弦反拍、鼓點
+    const B = BAR[(s >> 4) % 8], p = s & 15;
+    if (p % 4 === 0) tone(bgm, "triangle", mf(B.b[(p >> 2) & 1]), t, 0.22, 0.2);
+    if (p % 4 === 2) B.ch.forEach(function (m) { tone(bgm, "square", mf(m), t, 0.08, 0.016); });
+    if (p === 0 || p === 8) tone(bgm, "sine", 120, t, 0.14, 0.25, 40);
+    if (p === 4 || p === 12) tone(bgm, "square", 3500, t, 0.04, 0.02, 1800);
+    const n = B.m[p]; if (n) tone(bgm, "square", mf(n), t, 0.16, 0.055, null, 0.005);
   }
   function sched() {
     if (!ctx || !on) return;
-    const sd = 60 / (isTense ? 100 : 80) / 4;
+    const sd = 60 / (isTense ? 176 : 150) / 4;
     if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.05;
-    while (nextT < ctx.currentTime + 0.3) { playStep(step, nextT); nextT += sd; step = (step + 1) % 64; }
+    while (nextT < ctx.currentTime + 0.3) { playStep(step, nextT); nextT += sd; step = (step + 1) % 128; }
   }
-  function run() { if (!ctx || !on) return; try { ctx.resume(); } catch (e) {} if (!timer) { nextT = ctx.currentTime + 0.1; timer = setInterval(sched, 80); } }
+function run() { if (!ctx || !on) return; try { ctx.resume(); } catch (e) {} if (!timer) { nextT = ctx.currentTime + 0.1; timer = setInterval(sched, 80); } }
   function ready() { return !!ctx && on && ctx.state === "running"; }
   function paint() { const b = $("sndBtn"); if (b) { b.textContent = on ? "🔊" : "🔇"; b.title = on ? "關閉音樂與音效" : "開啟音樂與音效"; } }
   /* 動作音效 */
@@ -1553,6 +1629,8 @@ const SND = (function () {
       case "fanfare": [523, 659, 784, 1047, 784, 1047, 1319].forEach(function (f, i) { T("triangle", f, i * 0.1, 0.3, 0.22); }); break;
       case "newjob": T("sine", 1047, 0, 0.4, 0.18); T("sine", 1319, 0.12, 0.5, 0.16); break;
       case "count": T("sine", 660, 0, 0.18, 0.28); break;
+      case "plane": nz(t, 1.2, 300, 1800, 0.12, 0.8); T("sawtooth", 180, 0, 1.0, 0.05, 420); break;
+      case "ship": T("triangle", 110, 0, 0.9, 0.3); T("triangle", 147, 0.02, 0.9, 0.22); break;
       case "go": T("sine", 880, 0, 0.12, 0.28); T("sine", 1320, 0.1, 0.4, 0.28); break;
     }
   }
