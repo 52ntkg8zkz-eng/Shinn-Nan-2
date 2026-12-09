@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* ============ 自動換新版（獨立一段，放在最前面；其他程式出錯它也會跑） ============ */
-const APP_VERSION = "5";
+const APP_VERSION = "6";
 (function () {
   try {
     if (!/^https?:$/.test(location.protocol)) return;   // 本機檔案不檢查
@@ -317,6 +317,19 @@ button.big:not(:disabled){animation:glow 2.2s ease-in-out infinite}
 .snd:active{transform:scale(.9)}
 body.tense:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 70px 10px #e5383b99;animation:tenseP 1s ease-in-out infinite}
 @keyframes tenseP{50%{opacity:.3}}
+.bots{position:absolute;inset:0}
+.allbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.allbar .sm{padding:7px 9px;font-size:14px}.allbar .sm.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.allbar .sm b{margin-left:4px;background:#e5383b;color:#fff;border-radius:999px;padding:0 6px;font-size:12px}
+.overlay.scroll{justify-content:flex-start;overflow:auto;padding-top:22px}
+.vnote{font-size:13px;opacity:.85;margin:-6px 0 10px}
+.vcard{background:#fff;color:#2b2140;border-radius:16px;padding:12px;margin:8px 0;width:100%;max-width:420px;text-align:left;border-top:8px solid var(--tc);animation:fadeUp .5s both}
+.vcard .vh{font-size:18px;margin-bottom:6px}
+.vbest{display:flex;gap:10px;align-items:center;background:#fff7d6;border-radius:12px;padding:8px 10px;margin-bottom:6px;font-size:15px;line-height:1.5}
+.vbest .crown{font-size:34px;animation:floaty 1.6s ease-in-out infinite}
+.vrow{display:flex;justify-content:space-between;font-size:14px;padding:3px 4px;border-bottom:1px dashed #eadfcf}
+.vrow.top{font-weight:900;color:#c2410c}
+#v-host input[type=number]{margin-top:8px}
 </style>
 </head>
 <body>
@@ -365,12 +378,15 @@ body.tense:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:4
       <h2>🎤 主持台</h2>
       <div id="hostState" style="font-weight:800;line-height:1.6"></div>
       <label for="durSel">比賽時間</label>
-      <select id="durSel"><option value="180">3 分鐘</option><option value="300" selected>5 分鐘</option><option value="480">8 分鐘</option><option value="600">10 分鐘</option></select>
+      <select id="durSel"><option value="120">2 分鐘</option><option value="180">3 分鐘</option><option value="300" selected>5 分鐘</option><option value="480">8 分鐘</option><option value="600">10 分鐘</option><option value="900">15 分鐘</option><option value="1200">20 分鐘</option><option value="1800">30 分鐘</option><option value="2700">45 分鐘</option><option value="3600">60 分鐘</option></select>
+      <input id="durCustom" type="number" min="1" max="120" inputmode="numeric" placeholder="或自訂分鐘數（1～120，有填就用這個）">
       <button class="big" id="hNew" type="button">① 開新一輪</button>
       <button class="big green" id="hStart" type="button">② 開賽（6 秒倒數）</button>
       <button class="big red" id="hEnd" type="button">③ 提前結束</button>
       <button class="big" id="hAnn" type="button">🏆 宣布冠軍</button>
-      <button class="big green" id="hLucky" type="button">🎁 抽幸運獎</button>
+      <label>調整目前這一輪的時間（開賽前、比賽中都可以）</label>
+      <div class="row2"><button class="sm" id="dM5" type="button">−5 分</button><button class="sm" id="dM1" type="button">−1 分</button><button class="sm" id="dP1" type="button">＋1 分</button><button class="sm" id="dP5" type="button">＋5 分</button></div>
+      <button class="sm" id="hApply" type="button" style="width:100%;margin-top:8px">把上方選的時間套用到目前這一輪</button>
       <div class="hint" id="hostMsg"></div>
     </div>
     <div class="panel"><h3>名單管理</h3><div id="hostRoster"></div></div>
@@ -535,43 +551,41 @@ function shuffle(r, a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
 function codeOf(team, no) { return team.toUpperCase() + "-" + (no < 10 ? "00" : (no < 100 ? "0" : "")) + no; }
 function spec(rid, team, no) {
   const r = rng(seedKey(rid, team, no));
-  const drinks = DRINKS;
-  const drink = drinks[Math.floor(r() * drinks.length)];
-  const qty = 1 + Math.floor(r() * 5), cold = r() < 0.5, cust = pick(r, CUSTOMERS);
-  /* 客戶來單訊息：用暱稱、有時還會更正杯數、有時提到別張單 */
-  const revised = r() < 0.45; let q0 = qty;
-  if (revised) { do { q0 = 1 + Math.floor(r() * 5); } while (q0 === qty); }
+  const drinks = DRINKS, drink = drinks[Math.floor(r() * drinks.length)];
+  const qty = 1 + Math.floor(r() * 4), cold = r() < 0.5, cust = pick(r, CUSTOMERS);
+  /* 客戶來單訊息：用暱稱、偶爾更正杯數、偶爾提到別張單 */
+  const revised = r() < 0.25; let q0 = qty;
+  if (revised) { do { q0 = 1 + Math.floor(r() * 4); } while (q0 === qty); }
   const tm = Math.floor(r() * 3), others = DRINKS.filter(function (x) { return x !== drink; });
   const qT = qty + " 杯";
   const base = ["幫我來 " + qT + drink.nick, "我要訂 " + qT + "「" + drink.nick + "」", drink.nick + " " + qT + "，麻煩了"][tm];
   const tail = cold ? ["路上要保冷（冷藏）。", "請冷藏送。"][tm % 2] : ["常溫配送就好。", "不用冰，常溫送。"][tm % 2];
   const rev = revised ? "（更正：原本說 " + q0 + " 杯，現在改成 " + qty + " 杯。）" : "";
-  const chat = r() < 0.5 ? "　另外同事那張單是 " + pick(r, others).nick + "，別搞混。" : "";
+  const chat = r() < 0.3 ? "　另外同事那張單是 " + pick(r, others).nick + "，別搞混。" : "";
   const msg = "「" + base + "。" + tail + rev + chat + "」";
-  const opts = shuffle(r, [drink].concat(shuffle(r, others).slice(0, 5)));
+  const opts = shuffle(r, [drink].concat(shuffle(r, others).slice(0, 3)));
   const code = codeOf(team, no), no2 = no > 1 ? no - 1 : no + 1;
   const oc = shuffle(r, CUSTOMERS.filter(function (x) { return x !== cust; }));
-  const labels = shuffle(r, [{ cust: cust, code: code }, { cust: oc[0], code: code }, { cust: cust, code: codeOf(team, no2) }, { cust: oc[1], code: codeOf(team, no2) }]);
-  const types = shuffle(r, ["prep", "mix", "qc", "ship"]).slice(0, 2);
+  const labels = shuffle(r, [{ cust: cust, code: code }, { cust: oc[0], code: code }, { cust: cust, code: codeOf(team, no2) }]);
+  const types = shuffle(r, ["prep", "mix", "qc", "ship"]).slice(0, 1);
   const decoys = types.map(function (t) {
-    const same = r() < 0.35, dd = same ? drink : pick(r, others); let dq = 1 + Math.floor(r() * 5), dc = r() < 0.5;
-    if (same) { dc = cold; while (dq === qty) dq = 1 + Math.floor(r() * 5); }
+    const same = r() < 0.35, dd = same ? drink : pick(r, others); let dq = 1 + Math.floor(r() * 4), dc = r() < 0.5;
+    if (same) { dc = cold; while (dq === qty) dq = 1 + Math.floor(r() * 4); }
     return { type: t, d: dd, q: dq, c: dc };
   });
   const need = {}; Object.keys(drink.rec).forEach(function (k) { need[k] = drink.rec[k] * qty * 10; });
   return { rid: rid, team: team, no: no, drink: drink, qty: qty, cold: cold, cust: cust, size: qty <= 2 ? 2 : (qty <= 4 ? 4 : 6), code: code, msg: msg, opts: opts, labels: labels, decoys: decoys, need: need, iceNeed: cold ? Math.ceil(qty / 2) : 0 };
 }
 function specOf(o) { return spec(o.data.roundId, o.data.team, o.data.no); }
-/* 品檢：2 個樣本 × 4 項檢測值；搖得越準，數值越接近標準 */
+/* 品檢：2 個樣本 × 3 項檢測值；搖得越準，數值越接近標準 */
 function readings(sp, acc, tries) {
   const base = seedKey(sp.rid, sp.team, sp.no);
   const defs = [
     { k: "brix", n: "糖度", u: "°Bx", t: sp.drink.brix[0], tol: sp.drink.brix[1], dec: 1 },
     { k: "ml", n: "容量", u: "ml", t: sp.drink.ml[0], tol: sp.drink.ml[1], dec: 0 },
-    { k: "temp", n: "溫度", u: "°C", t: sp.cold ? 5 : 25, tol: sp.cold ? 2 : 3, dec: 1 },
-    { k: "ph", n: "酸鹼值", u: "pH", t: sp.drink.ph[0], tol: sp.drink.ph[1], dec: 1 }
+    { k: "temp", n: "溫度", u: "°C", t: sp.cold ? 5 : 25, tol: sp.cold ? 2 : 3, dec: 1 }
   ];
-  const f = (0.5 + (1 - acc) * 2.4) / (1 + 0.7 * (tries - 1)) * 1.05;
+  const f = (0.5 + (1 - acc) * 2.0) / (1 + 0.7 * (tries - 1)) * 0.9;
   const samples = [0, 1].map(function (b) {
     const r = rng(base + "|q|" + tries + "|" + b);
     return defs.map(function (m) {
@@ -580,13 +594,12 @@ function readings(sp, acc, tries) {
       return { k: m.k, n: m.n, u: m.u, t: m.t, tol: m.tol, dec: m.dec, v: v, lo: lo, hi: hi, ok: v >= lo && v <= hi };
     });
   });
-  return { samples: samples, asL: rng(base + "|unit")() < 0.5, ok: samples.every(function (rows) { return rows.every(function (x) { return x.ok; }); }) };
+  return { samples: samples, ok: samples.every(function (rows) { return rows.every(function (x) { return x.ok; }); }) };
 }
 function calcScore(d, qty) {
   let s = 50 + 30 * qty;
-  s -= 10 * (d.returns || 0); s -= 5 * (d.wrongBox || 0); s -= 8 * (d.goodRejected || 0);
-  s -= 3 * (d.dispErr || 0); s -= 4 * (d.qcErr || 0); s -= 2 * (d.mixErr || 0);
-  if (d.defectShipped) s -= 60;
+  s -= 8 * (d.returns || 0); s -= 3 * (d.wrongBox || 0);
+  s -= 2 * (d.dispErr || 0); s -= 2 * (d.qcErr || 0); s -= 1 * (d.mixErr || 0);
   return Math.max(10, s);
 }
 
@@ -608,18 +621,56 @@ function teamOrders(tid) {
   });
   return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.data.no - b.data.no; });
 }
-function teamCtx(tid) {
-  const os = teamOrders(tid), cur = os[os.length - 1];
-  if (!cur || cur.data.stage === "完成") return { no: (cur ? cur.data.no : 0) + 1, cur: null, last: cur || null, stage: "待接單" };
-  return { no: cur.data.no, cur: cur, last: cur, stage: cur.data.stage };
+const ROLE_STAGE = { order: "待接單", prep: "備料", mix: "調飲", qc: "品檢", ship: "出貨" };
+const WIP_MAX = 3, PRIO = ["ship", "qc", "mix", "prep", "order"];   // 每組最多同時在製 3 張訂單
+const PAR = { order: 45, prep: 40, mix: 50, qc: 40, ship: 35 };   // 各職位的標準作業秒數（用來比較效率）
+const lockMap = {};
+function teamQ(tid) {
+  const os = teamOrders(tid), q = { "備料": [], "調飲": [], "品檢": [], "出貨": [] }, active = [];
+  os.forEach(function (o) { if (o.data.stage !== "完成") { active.push(o); if (q[o.data.stage]) q[o.data.stage].push(o); } });
+  return { os: os, q: q, active: active, nextNo: (os.length ? os[os.length - 1].data.no : 0) + 1, canOrder: active.length < WIP_MAX };
 }
+/* 各職位一次只處理一張：選定後就固定，做完才換下一張（單號小的先做） */
+function headFor(tid, stage) {
+  const list = teamQ(tid).q[stage] || []; if (!list.length) return null;
+  const k = (state.round ? state.round.id : 0) + "|" + tid + "|" + stage, lk = lockMap[k];
+  if (lk) { const f = list.filter(function (o) { return o.id === lk; })[0]; if (f) return f; }
+  lockMap[k] = list[0].id; return list[0];
+}
+function hasWork(Q, role) { return role === "order" ? Q.canOrder : (Q.q[ROLE_STAGE[role]] || []).length > 0; }
 function teamStats(tid) {
   let score = 0, cups = 0, done = 0, clean = 0;
   teamOrders(tid).forEach(function (o) {
     const d = o.data;
-    if (d.stage === "完成") { done++; cups += specOf(o).qty; score += d.score || 0; if (!d.returns && !d.defectShipped) clean++; }
+    if (d.stage === "完成") { done++; cups += specOf(o).qty; score += d.score || 0; if (!d.returns) clean++; }
   });
-  return { score: score, cups: cups, done: done, yield: done ? Math.round(clean / done * 100) : null, ctx: teamCtx(tid) };
+  return { score: score, cups: cups, done: done, yield: done ? Math.round(clean / done * 100) : null };
+}
+/* 各職位耗時：每次交棒時記下作業秒數（退回重做會累加） */
+const workT0 = {};
+function t0Of(k) { if (!workT0[k]) workT0[k] = nowMs(); return workT0[k]; }
+function takeTime(k) { const e = Math.min(300000, Math.max(1000, nowMs() - (workT0[k] || nowMs()))); delete workT0[k]; return e; }
+function addTm(o, role, ms, name) {
+  const tm = Object.assign({}, o.data.tm), by = Object.assign({}, o.data.by);
+  tm[role] = (tm[role] || 0) + ms; const a = (by[role] || []).slice(); if (a.indexOf(name) < 0) a.push(name); by[role] = a;
+  return { tm: tm, by: by };
+}
+function roleStats(tid) {
+  const out = {}; ["order", "prep", "mix", "qc", "ship"].forEach(function (r) { out[r] = { n: 0, ms: 0, names: [] }; });
+  teamOrders(tid).forEach(function (o) {
+    const tm = o.data.tm || {}, by = o.data.by || {};
+    Object.keys(out).forEach(function (r) { if (tm[r]) { out[r].n++; out[r].ms += tm[r]; (by[r] || []).forEach(function (nm) { if (out[r].names.indexOf(nm) < 0) out[r].names.push(nm); }); } });
+  });
+  Object.keys(out).forEach(function (r) {
+    const x = out[r]; x.avg = x.n ? x.ms / x.n / 1000 : null; x.eff = x.n ? Math.round(PAR[r] / x.avg * 100) : null;
+    if (!x.names.length) x.names = state.players.filter(function (p) { return p.data.team === tid && p.data.role === r; }).map(function (p) { return p.data.name; });
+  });
+  return out;
+}
+function vipOf(tid) {
+  const st = roleStats(tid); let best = null;
+  Object.keys(st).forEach(function (r) { if (st[r].n && (!best || st[r].eff > st[best].eff || (st[r].eff === st[best].eff && st[r].avg < st[best].avg))) best = r; });
+  return { stats: st, best: best };
 }
 function ranking() {
   return TEAMS.filter(function (t) { return state.players.some(function (p) { return p.data.team === t.id; }) || teamOrders(t.id).length; })
@@ -628,14 +679,15 @@ function ranking() {
 }
 
 /* ---------- 小工具：提示、彩帶、抖動 ---------- */
-function toast(msg, cls) {
+function toast(msg, cls, quiet) {
+  if (!quiet) { if (cls === "good") SND.fx("good"); else if (cls === "bad") SND.fx("bad"); }
   const d = document.createElement("div"); d.className = "toast " + (cls || ""); d.textContent = msg;
   $("toasts").appendChild(d); setTimeout(function () { d.remove(); }, 2800);
   if (cls === "bad") { try { navigator.vibrate && navigator.vibrate(120); } catch (e) {} }
 }
 function shake(el) { if (!el) return; el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); setTimeout(function () { el.classList.remove("shake"); }, 450); }
 function confetti(ms) {
-  ms = ms || 3500;
+  ms = ms || 3500; SND.fx(ms > 2500 ? "fanfare" : "pick");
   const c = document.createElement("canvas"); c.className = "confetti"; c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
   const g = c.getContext("2d"), cols = ["#ff6b35", "#ffb703", "#14b8a6", "#e91e8c", "#1e88e5", "#ffffff"];
   const ps = []; for (let i = 0; i < 140; i++) ps.push({ x: Math.random() * c.width, y: -20 - Math.random() * c.height * 0.5, vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 4, s: 5 + Math.random() * 7, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, c: cols[i % cols.length] });
@@ -720,9 +772,9 @@ function tick() {
   const cd = $("cd");
   if (ph === "countdown") {
     const n = Math.ceil((r.data.startAt - nowMs()) / 1000);
-    if (n !== lastCd) { lastCd = n; cd.className = ""; cd.style.display = "flex"; cd.innerHTML = "<span>" + n + "</span>"; }
+    if (n !== lastCd) { lastCd = n; cd.className = ""; cd.style.display = "flex"; cd.innerHTML = "<span>" + n + "</span>"; SND.fx("count"); }
   } else if (ph === "running" && lastCd !== null && nowMs() - r.data.startAt < 900) {
-    if (lastCd !== 0) { lastCd = 0; cd.className = "go"; cd.style.display = "flex"; cd.innerHTML = "<span>GO!</span>"; }
+    if (lastCd !== 0) { lastCd = 0; cd.className = "go"; cd.style.display = "flex"; cd.innerHTML = "<span>GO!</span>"; SND.fx("go"); }
   } else if (lastCd !== null && ph !== "countdown") { lastCd = null; cd.style.display = "none"; }
   audioTick(ph, r);
   renderStation();
@@ -816,40 +868,40 @@ function join() {
 const GUIDE = {
   all: { short: "每一站都由你負責（人不夠時使用，每組最多 2 人）。" },
   order: {
-    short: "換單時核對客戶來單，再把單據派到各工作區。",
-    steps: ["客戶來單會用暱稱，要看清楚飲品、杯數（有時會更正）、冷藏或常溫。", "① 核對來單：選飲品、調杯數、選溫層，三項都對才能往下。", "② 派單：6 張單據裡，4 張對的分別送到備料、調飲、品檢、出貨站；2 張舊單／錯單丟進「作廢區」。點單據再點區域，或直接拖過去。", "全部派好後按「全部派送」，各站會同時亮起。"],
-    score: ["核對錯誤、派錯單據：每次 -3 分。", "接單只在「換單」時需要你確認，其他時間可以幫隊友看。"],
+    short: "核對客戶來單，把單據派到各工作區；可連續接單。",
+    steps: ["客戶來單會用暱稱，要看清楚飲品、杯數（有時會更正）、冷藏或常溫。", "① 核對來單：選飲品、調杯數、選溫層，三項都對才能往下。", "② 派單：5 張單據裡，4 張對的分別送到備料、調飲、品檢、出貨站；1 張舊單／錯單丟進「作廢區」。點單據再點區域，或直接拖過去。", "全部派好後按「全部派送」，各站會同時亮起；你可以馬上接下一張單。"],
+    score: ["核對錯誤、派錯單據：每次 -2 分。", "每組同時最多在製 3 張訂單；滿了要等前面的訂單往下走，有空位才能接新單。", "每張單要先派完，才能接下一張。"],
     tips: ["「更正：原本說 N 杯」以最後的杯數為準。", "跟這張單的飲品、杯數或溫層對不上的，就是錯單。"]
   },
   prep: {
     short: "把原料量到剛剛好，送到調飲站。",
     steps: ["看需求清單：每種原料要幾 ml（配方 × 杯數 × 10ml）。", "選計量匙：大匙 50ml、中匙 20ml、小匙 10ml。", "拖曳（或點一下）原料倒進量杯，量杯最多 400ml。", "每種原料都「剛剛好」，按鈕才會亮起，按「送至調飲站」。"],
-    score: ["沒有直接扣分，但做太慢會拖累全隊。", "不需要的原料不能倒；倒錯可用「撤回一匙」或「倒掉重來」。"],
-    tips: ["先用大匙倒大部分，再用中匙、小匙補尾數。", "倒進去的原料會變成色層，一眼就能看出有沒有倒錯。"]
+    score: ["沒有直接扣分，但做太慢會拖累全隊。", "同時有幾張單排隊時，一次只做一張，做完才換下一張（單號小的先做）。"],
+    tips: ["先用大匙倒大部分，再用中匙、小匙補尾數。", "不需要的原料不能倒；倒錯可用「撤回一匙」或「倒掉重來」。"]
   },
   mix: {
     short: "依序倒入、攪拌、搖勻，做出一批飲料。",
-    steps: ["① 依順序把已送達的原料倒入搖杯（順序錯了不能倒）。", "② 在圓盤上用手指畫圈，攪拌 2 圈。", "③ 搖勻 5 次：指針進入綠色區塊時按「搖！」，綠區會移動、越來越快。", "搖勻完成後按「送入待檢區」。"],
-    score: ["倒入順序錯：每次 -2 分。", "搖得越準，品質越高；品質約 81% 以上，品檢通常能一次合格。"],
-    tips: ["看準綠區再按，不要亂點。", "被品檢退回時要重做這一批。"]
+    steps: ["① 依順序把已送達的原料倒入搖杯（順序錯了不能倒）。", "② 在圓盤上用手指畫圈，攪拌 1 圈。", "③ 搖勻 3 次：指針進入綠色區塊時按「搖！」，綠區會移動。", "搖勻完成後按「送入待檢區」。"],
+    score: ["倒入順序錯：每次 -1 分。", "搖得越準，品質越高；品質高，品檢通常能一次合格。"],
+    tips: ["看準綠區再按，不要亂點。", "被品檢退回的訂單會回到你這裡，要重做那一批。"]
   },
   qc: {
-    short: "檢查 2 個樣本、每個 4 項數值，判斷合格或不合格。",
-    steps: ["掃描完成後，看樣本 A、B 各 4 項檢測值：糖度、容量、溫度、酸鹼值。", "對照每一項的「合格範圍」（剛好等於邊界也算合格），點 ✓（合格）或 ✗（不合格）。", "容量有時會用公升（L）顯示，要換成 ml 再比（1 L = 1000 ml）。", "8 項都標完，按「送出判定」。"],
-    score: ["判斷錯誤：每次 -4 分，而且要重新標。", "全部合格才放行；只要有一項不合格，就會退回調飲（該單 -10 分）。"],
+    short: "檢查 2 個樣本、每個 3 項數值，判斷合格或不合格。",
+    steps: ["掃描完成後，看樣本 A、B 各 3 項檢測值：糖度、容量、溫度。", "對照每一項的「合格範圍」（剛好等於邊界也算合格），點 ✓（合格）或 ✗（不合格）。", "6 項都標完，按「送出判定」。"],
+    score: ["判斷錯誤：每次 -2 分，而且要重新標。", "全部合格才放行；只要有一項不合格，就會退回調飲（該單 -8 分）。"],
     tips: ["兩個瓶子都要看，點上方瓶子可以切換。", "系統只告訴你錯幾項、在哪個樣本，要自己找出哪一項。"]
   },
   ship: {
     short: "選對紙箱、標籤、杯數、保冷劑，檢查通過才能出貨。",
-    steps: ["紙箱：1～2 杯用 2 杯裝、3～4 杯用 4 杯裝、5～6 杯用 6 杯裝，還要分冷藏／常溫。", "標籤：客戶名和單號都要和訂單一樣。", "裝杯：放進箱子的杯數要和訂單相同。", "保冷劑：冷藏每 2 杯放 1 個（不足 2 杯進位），常溫不放。", "按「封箱檢查並出貨」，全部正確才會封箱出貨。"],
-    score: ["檢查沒過：每次 -5 分，會列出哪些項目不對，修正前不能出貨。"],
+    steps: ["紙箱：1～2 杯用 2 杯裝、3～4 杯用 4 杯裝，還要分冷藏／常溫。", "標籤：客戶名和單號都要和訂單一樣。", "裝杯：放進箱子的杯數要和訂單相同。", "保冷劑：冷藏每 2 杯放 1 個（不足 2 杯進位），常溫不放。", "按「封箱檢查並出貨」，全部正確才會封箱出貨。"],
+    score: ["檢查沒過：每次 -3 分，會列出哪些項目不對，修正前不能出貨。"],
     tips: ["先看訂單上的杯數和溫層，再一項項設定。", "標籤要看清楚，常有客戶名或單號只錯一個的標籤。"]
   },
   rules: {
     short: "每組最多 10 人、每個職位最多 2 人；接力做飲料比總分。",
-    steps: ["第 1～4 組可以直接選擇加入，每組最多 10 人；每組每個職位最多 2 人。", "一張訂單依序經過：接單 → 備料 → 調飲 → 品檢 → 包裝出貨，做完才換下一張。", "每組可能做的飲料：珍珠奶茶、氣泡調飲、蘆薈飲、爆珠果茶、電解質粉包、能量飲料、高蛋白飲料、山竹草本飲。", "主持人開賽後倒數 3 秒開始，時間到比賽結束，由主持人宣布冠軍。"],
-    score: ["每張訂單基本 50 分 + 每杯 30 分，各站失誤會扣分（單張最低 10 分）。", "退回 -10、接單／派單錯 -3、調飲順序錯 -2、品檢標錯 -4、出貨檢查沒過 -5。", "排名看總分，同分比完成杯數。"],
-    tips: ["人不夠時可選「兼任全部」。", "卡關的工站在「工廠總覽」會閃紅燈，快去支援。", "右下角 🔊 可開關背景音樂與音效；最後 1 分鐘、30 秒全員同步倒數提示。"]
+    steps: ["第 1～4 組可以直接選擇加入，每組最多 10 人；每組每個職位最多 2 人。", "訂單依序經過：接單 → 備料 → 調飲 → 品檢 → 包裝出貨。可以連續接單（每組同時最多在製 3 張），但每個職位一次只做一張，做完才換下一張。", "每組可能做的飲料：珍珠奶茶、氣泡調飲、蘆薈飲、爆珠果茶、電解質粉包、能量飲料、高蛋白飲料、山竹草本飲。", "主持人開賽後倒數 3 秒開始，時間到比賽結束。系統會記錄每個職位的作業時間，結束時公布各組最有效率的職位（VIP），再由主持人宣布冠軍。"],
+    score: ["每張訂單基本 50 分 + 每杯 30 分，各站失誤會扣分（單張最低 10 分）。", "退回 -8、接單／派單錯 -2、調飲順序錯 -1、品檢標錯 -2、出貨檢查沒過 -3。", "排名看總分，同分比完成杯數。", "效率＝標準作業時間 ÷ 實際平均耗時；每組效率最高的職位是 VIP。"],
+    tips: ["人不夠時可選「兼任全部」，工站上方可自行切換。", "卡關的工站在「工廠總覽」會閃紅燈，快去支援。", "右下角 🔊 可開關背景音樂與音效；最後 1 分鐘、30 秒全員同步倒數提示。"]
   }
 };
 let guideRole = "order";
@@ -874,48 +926,66 @@ function whoBar(me, eff) {
   const t = TEAM(me.team), r = ROLE(eff);
   return '<div class="who-bar" style="--tc:' + t.color + '"><b>' + t.e + " " + t.name + "</b><span>" + r.e + " " + r.name + (me.role === "all" ? "（兼任）" : "") + '</span><a href="#" id="guideLink">📖 說明</a><a href="#" id="chgRole" style="margin-left:12px">換職位</a></div>';
 }
+let allCur = null;
 function renderStation() {
   const box = $("station"), me = state.me, ph = phase();
-  let ctx = null, eff = null, key = "noMe";
+  let eff = null, key = "noMe", Q = null, head = null, working = false;
   if (me) {
-    ctx = teamCtx(me.team); eff = me.role === "all" ? STAGE_ROLE[ctx.stage] : me.role;
-    key = [ph, state.round && state.round.id, me.team, me.role, ctx.no, ctx.stage, ctx.cur ? ctx.cur.data.returns : 0].join("|");
+    Q = teamQ(me.team);
+    if (me.role === "all") {
+      if (!allCur || !hasWork(Q, allCur)) allCur = PRIO.filter(function (r) { return hasWork(Q, r); })[0] || allCur || "order";
+      eff = allCur;
+    } else eff = me.role;
+    head = eff === "order" ? null : headFor(me.team, ROLE_STAGE[eff]);
+    working = ph === "running" && (eff === "order" ? Q.canOrder : !!head);
+    key = [ph, state.round && state.round.id, me.team, me.role, eff,
+      working ? "W" + (eff === "order" ? Q.nextNo : head.id + "." + head.data.stage + "." + (head.data.returns || 0)) : "I" + [Q.active.length].concat(["備料", "調飲", "品檢", "出貨"].map(function (s) { return Q.q[s].length; })).join(",")].join("|");
   }
   if (key === skey) return;
+  if (working && !/\|W/.test(skey)) SND.fx("newjob");
   skey = key; cleanAll();
   if (!me) { box.innerHTML = '<div class="panel empty">先到「🪪 報到」選組別和職位，才能進入你的工站。</div>'; return; }
-  const bar = whoBar(me, eff);
-  const bind = function () { const a = $("chgRole"); if (a) a.onclick = function (e) { e.preventDefault(); setView("join"); }; const g = $("guideLink"); if (g) g.onclick = function (e) { e.preventDefault(); guideRole = ROLE_IDX[eff] !== undefined ? eff : "rules"; setView("guide"); }; };
+  const chips = me.role === "all" ? '<div class="allbar">' + ["order", "prep", "mix", "qc", "ship"].map(function (r) {
+    const n = r === "order" ? (Q.canOrder ? "" : "滿") : (Q.q[ROLE_STAGE[r]].length || "");
+    return '<button type="button" class="sm' + (r === eff ? " on" : "") + '" data-ar="' + r + '">' + ROLE(r).e + ROLE(r).name + (n !== "" ? "<b>" + n + "</b>" : "") + "</button>";
+  }).join("") + "</div>" : "";
+  const bar = whoBar(me, eff) + chips;
+  const bind = function () {
+    const a = $("chgRole"); if (a) a.onclick = function (e) { e.preventDefault(); setView("join"); };
+    const g = $("guideLink"); if (g) g.onclick = function (e) { e.preventDefault(); guideRole = ROLE_IDX[eff] !== undefined ? eff : "rules"; setView("guide"); };
+    Array.prototype.forEach.call(box.querySelectorAll("[data-ar]"), function (b) { b.onclick = function () { allCur = b.dataset.ar; skey = ""; renderStation(); }; });
+  };
+  const belt = '<div class="beltline"><div class="conv"></div><span class="deco d1">🥤</span><span class="deco d2">🧋</span><span class="deco d3">🍹</span><div class="bot">🧋</div></div>';
   if (ph === "none" || ph === "lobby") {
-    box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">' + ROLE(eff).e + "</div><h2>" + (ph === "none" ? "等主持人開新一輪" : "報到完成，等待開賽") + '</h2><p>你是「' + ROLE(me.role).name + '」。開賽倒數時畫面會自動跳出，準備好你的手指！</p><div class="beltline"><div class="conv"></div><span class="deco d1">🥤</span><span class="deco d2">🧋</span><span class="deco d3">🍹</span><div class="bot">🧋</div></div></div>';
+    box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">' + ROLE(eff).e + "</div><h2>" + (ph === "none" ? "等主持人開新一輪" : "報到完成，等待開賽") + '</h2><p>你是「' + ROLE(me.role).name + "」。開賽倒數時畫面會自動跳出，準備好你的手指！</p>" + belt + "</div>";
     bind(); return;
   }
   if (ph === "countdown") { box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">🚦</div><h2>準備開賽！</h2><p>各就各位。</p></div>'; bind(); return; }
   if (ph === "ended") {
     const st = teamStats(me.team);
-    box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">🏁</div><h2>比賽結束</h2><p>你們組完成 <b>' + st.done + "</b> 單、<b>" + st.cups + "</b> 杯，總分 <b>" + st.score + "</b>。<br>到「🏭 工廠總覽」看排名，等主持人宣布冠軍！</p></div>";
-    bind(); return;
+    box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">🏁</div><h2>比賽結束</h2><p>你們組完成 <b>' + st.done + "</b> 單、<b>" + st.cups + "</b> 杯，總分 <b>" + st.score + '</b>。<br>到「🏭 工廠總覽」看排名，等主持人宣布冠軍！</p><button class="big" id="vipBtn" type="button">👑 看各組最有效率的職位</button></div>';
+    bind(); $("vipBtn").onclick = function () { showVip(false); }; return;
   }
   /* 比賽進行中 */
-  if (eff === STAGE_ROLE[ctx.stage]) {
+  if (working) {
     box.innerHTML = bar + '<div id="stBody"></div>'; bind();
     const body = $("stBody");
-    if (ctx.stage === "待接單") viewOrder(body, me, ctx);
-    else if (ctx.stage === "備料") viewPrep(body, me, ctx.cur);
-    else if (ctx.stage === "調飲") viewMix(body, me, ctx.cur);
-    else if (ctx.stage === "品檢") viewQc(body, me, ctx.cur);
-    else viewShip(body, me, ctx.cur);
+    if (eff === "order") viewOrder(body, me, { no: Q.nextNo });
+    else if (eff === "prep") viewPrep(body, me, head);
+    else if (eff === "mix") viewMix(body, me, head);
+    else if (eff === "qc") viewQc(body, me, head);
+    else viewShip(body, me, head);
     return;
   }
-  const sIdx = STAGES.indexOf(ctx.stage), rIdx = ROLE_IDX[eff];
-  const where = ctx.stage === "待接單" ? "接單站（等換單確認）" : ctx.stage + "站";
+  const qs = ["備料", "調飲", "品檢", "出貨"].map(function (s) { return s + " " + Q.q[s].length; }).join("・");
   let title, sub;
-  if (eff === "order") { title = "訂單進行中"; sub = "接單只在「換單」時需要你確認。目前訂單在 " + where + "，做完下一張單會叫你。"; }
-  else if (rIdx < sIdx) { title = "✔ 你這一站做完了"; sub = "訂單已交棒，現在在 " + where + "。等下一張單！"; }
-  else { title = "等待上一站送來…"; sub = "訂單目前在 " + where + "。你的工站會自動亮起。"; }
-  box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">' + ROLE(eff).e + "</div><h2>" + title + "</h2><p>" + sub + '</p><div class="beltline"><div class="conv"></div><span class="deco d1">🥤</span><span class="deco d2">🧋</span><span class="deco d3">🍹</span><div class="bot">' + (ctx.cur ? specOf(ctx.cur).drink.e : "🧋") + "</div></div></div>";
+  if (eff === "order") { title = "在製訂單已滿（" + WIP_MAX + " 張）"; sub = "要等前面的訂單往下走、有空位，才能接新單。目前：" + qs; }
+  else if (!Q.active.length) { title = "等待新訂單…"; sub = "接單的同事確認訂單後，會送到你的工站。"; }
+  else { title = "✔ 手上的做完了，等下一張"; sub = "目前在製 " + Q.active.length + " 張：" + qs + "。輪到你時工站會自動亮起。"; }
+  box.innerHTML = bar + '<div class="panel wait"><div class="big-ic">' + ROLE(eff).e + "</div><h2>" + title + "</h2><p>" + sub + "</p>" + belt + "</div>";
   bind();
 }
+function qNote(me, stage) { const n = teamQ(me.team).q[stage].length - 1; return n > 0 ? "　<small>（後面還有 " + n + " 張排隊）</small>" : ""; }
 
 /* —— 接單：先核對客戶來單，再把單據派到各工作區 —— */
 function makeDrag(btn, ghostHtml, ghostColor, onDrop) {
@@ -923,7 +993,7 @@ function makeDrag(btn, ghostHtml, ghostColor, onDrop) {
     if (e.button > 0) return;
     const sx = e.clientX, sy = e.clientY; let ghost = null, moved = false;
     const mv = function (ev) {
-      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) { moved = true; ghost = document.createElement("div"); ghost.className = "ghost"; ghost.style.background = ghostColor; ghost.innerHTML = ghostHtml; document.body.appendChild(ghost); }
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) { moved = true; ghost = document.createElement("div"); ghost.className = "ghost"; ghost.style.background = ghostColor; ghost.innerHTML = ghostHtml; document.body.appendChild(ghost); SND.fx("tap"); }
       if (ghost) { ghost.style.left = ev.clientX + "px"; ghost.style.top = ev.clientY + "px"; }
     };
     const up = function (ev) {
@@ -941,15 +1011,15 @@ function docText(type, d, q, c) {
   if (type === "prep") return "配方：" + Object.keys(rec).map(function (k) { return ING[k].n + rec[k] * q * 10 + "ml"; }).join("、");
   if (type === "mix") return "加料順序：" + Object.keys(rec).map(function (k) { return ING[k].n; }).join(" → ");
   if (type === "qc") {
-    const t = c ? 5 : 25, tol = c ? 2 : 3, f1 = function (v) { return +v.toFixed(1); };
-    return "合格範圍：糖度 " + (d.brix[0] - d.brix[1]) + "～" + (d.brix[0] + d.brix[1]) + "、容量 " + (d.ml[0] - d.ml[1]) + "～" + (d.ml[0] + d.ml[1]) + "ml、溫度 " + (t - tol) + "～" + (t + tol) + "°C、pH " + f1(d.ph[0] - d.ph[1]) + "～" + f1(d.ph[0] + d.ph[1]);
+    const t = c ? 5 : 25, tol = c ? 2 : 3;
+    return "合格範圍：糖度 " + (d.brix[0] - d.brix[1]) + "～" + (d.brix[0] + d.brix[1]) + "、容量 " + (d.ml[0] - d.ml[1]) + "～" + (d.ml[0] + d.ml[1]) + "ml、溫度 " + (t - tol) + "～" + (t + tol) + "°C";
   }
   return (q <= 2 ? 2 : (q <= 4 ? 4 : 6)) + " 杯裝紙箱・" + (c ? "冷藏・保冷劑 " + Math.ceil(q / 2) + " 個" : "常溫・不放保冷劑");
 }
 function viewOrder(body, me, ctx) {
-  const rid = state.round.id, sp = spec(rid, me.team, ctx.no);
-  let err = 0; const mine = { drink: null, qty: 1, cold: null };
-  body.innerHTML = '<div class="ticket" id="ticket"><div class="new">NEW</div><div class="nm" style="font-size:19px">📨 客戶來單　' + sp.code + '</div><div class="sub" style="margin:0">客戶：' + esc(sp.cust) + '</div><div class="cmsg" id="cmsg"></div></div><div id="oBody"></div>';
+  const rid = state.round.id, sp = spec(rid, me.team, ctx.no), TK = rid + "|" + me.team + "|" + ctx.no + "|order"; t0Of(TK);
+  let err = 0; const mine = { drink: null, qty: 1, cold: null }, wip = teamQ(me.team).active.length;
+  body.innerHTML = '<div class="ticket" id="ticket"><div class="new">NEW</div><div class="nm" style="font-size:19px">📨 客戶來單　' + sp.code + '</div><div class="sub" style="margin:0">客戶：' + esc(sp.cust) + "｜目前在製 " + wip + " / " + WIP_MAX + ' 張</div><div class="cmsg" id="cmsg"></div></div><div id="oBody"></div>';
   let ti = 0; const tv = setInterval(function () { const el = $("cmsg"); if (!el) return clearInterval(tv); ti += 2; el.textContent = sp.msg.slice(0, ti); if (ti >= sp.msg.length) clearInterval(tv); }, 28);
   cleanups.push(function () { clearInterval(tv); });
 
@@ -966,7 +1036,7 @@ function viewOrder(body, me, ctx) {
     $("chk").onclick = function () {
       const bad = [];
       if (mine.drink !== sp.drink.n) bad.push("飲品"); if (mine.qty !== sp.qty) bad.push("杯數"); if (mine.cold !== sp.cold) bad.push("溫層");
-      if (bad.length) { err++; $("hint").className = "hint bad"; $("hint").textContent = "❌ " + bad.join("、") + " 和來單對不上，請重看訊息（-3 分）。"; shake($("chk")); toast("核對有誤：" + bad.join("、"), "bad"); return; }
+      if (bad.length) { err++; $("hint").className = "hint bad"; $("hint").textContent = "❌ " + bad.join("、") + " 和來單對不上，請重看訊息（-2 分）。"; shake($("chk")); toast("核對有誤：" + bad.join("、"), "bad"); return; }
       toast("來單核對無誤 ✔", "good"); step2();
     };
   }
@@ -984,9 +1054,10 @@ function viewOrder(body, me, ctx) {
       const slot = slotEl.dataset.slot, ok = c.decoy ? slot === "trash" : slot === c.type;
       if (!ok) {
         err++; shake(el); shake(slotEl); $("hint").className = "hint bad";
-        $("hint").textContent = c.decoy && slot !== "trash" ? "❌ 這張跟來單不一樣（舊單／錯單），不能派出去（-3 分）。" : (!c.decoy && slot === "trash" ? "❌ 這張是對的單，不能作廢（-3 分）。" : "❌ 這張單據不屬於這個工作區（-3 分）。");
+        $("hint").textContent = c.decoy && slot !== "trash" ? "❌ 這張跟來單不一樣（舊單／錯單），不能派出去（-2 分）。" : (!c.decoy && slot === "trash" ? "❌ 這張是對的單，不能作廢（-2 分）。" : "❌ 這張單據不屬於這個工作區（-2 分）。");
         toast("派錯了！", "bad"); return;
       }
+      SND.fx(slot === "trash" ? "trash" : "whoosh");
       c.done = true; left--; sel = null; el.classList.remove("sel"); el.classList.add("fly");
       const rc = el.getBoundingClientRect(), sc = slotEl.getBoundingClientRect();
       el.style.setProperty("--dx", (sc.left + sc.width / 2 - rc.left - rc.width / 2) + "px"); el.style.setProperty("--dy", (sc.top + sc.height / 2 - rc.top - rc.height / 2) + "px");
@@ -1008,10 +1079,10 @@ function viewOrder(body, me, ctx) {
       place(sel, $("hand").querySelector('[data-id="' + sel.id + '"]'), s);
     };
     $("go").onclick = function () {
-      $("go").disabled = true; $("oBody").classList.add("dispatching");
+      $("go").disabled = true; $("oBody").classList.add("dispatching"); SND.fx("whoosh");
       setTimeout(function () {
         state.writeSeq++; state.pending++;
-        const data = { roundId: rid, team: me.team, no: ctx.no, stage: "備料", returns: 0, wrongBox: 0, goodRejected: 0, defectShipped: false, dispErr: err, qcErr: 0, mixErr: 0, prep: null, mix: null, score: 0 };
+        const data = { roundId: rid, team: me.team, no: ctx.no, stage: "備料", returns: 0, wrongBox: 0, goodRejected: 0, defectShipped: false, dispErr: err, qcErr: 0, mixErr: 0, prep: null, mix: null, score: 0, tm: { order: takeTime(TK) }, by: { order: [me.name] } };
         dbAdd("order", data, "備料中", me.name).then(function (row) { state.orders.unshift(row); toast("已派單：" + sp.code, "good"); })
           .catch(function () { toast("派單失敗，請再按一次", "bad"); })
           .then(function () { state.pending--; skey = ""; renderAll(); });
@@ -1023,8 +1094,8 @@ function viewOrder(body, me, ctx) {
 
 /* —— 備料：用不同大小的計量匙，把原料量到剛剛好 —— */
 function viewPrep(body, me, o) {
-  const sp = specOf(o), need = sp.need, pours = [], CAP = 400; let scoop = 50;
-  body.innerHTML = '<div class="panel stepIn"><h3>🧪 備料站　<small>' + sp.code + "：" + sp.drink.e + sp.drink.n + "（一批 " + sp.qty + " 杯份）</small></h3><div class=\"need\" id=\"need\"></div>" +
+  const sp = specOf(o), need = sp.need, pours = [], CAP = 400, TK = o.id + "|prep"; let scoop = 50; t0Of(TK);
+  body.innerHTML = '<div class="panel stepIn"><h3>🧪 備料站　<small>' + sp.code + "：" + sp.drink.e + sp.drink.n + "（一批 " + sp.qty + " 杯份）</small>" + qNote(me, "備料") + "</h3><div class=\"need\" id=\"need\"></div>" +
     '<div class="scoops" id="scoops"><span>計量匙：</span>' + [50, 20, 10].map(function (m) { return '<button type="button" class="sm' + (m === 50 ? " on" : "") + '" data-ml="' + m + '">' + (m === 50 ? "大匙" : (m === 20 ? "中匙" : "小匙")) + " " + m + "ml</button>"; }).join("") + "</div>" +
     '<div class="prepRow"><div class="cupWrap"><div class="cup" id="cup"><div id="liq" style="position:absolute;inset:0"></div><div class="marks"></div><div class="drops" id="drops"></div></div><div class="cupcap" id="tot">0 / ' + CAP + 'ml</div></div>' +
     '<div class="shelf" id="shelf">' + Object.keys(ING).map(function (k) { return '<button type="button" class="ing" data-k="' + k + '"><span class="ib" style="background:' + ING[k].c + '">' + ING[k].e + "</span>" + ING[k].n + "</button>"; }).join("") + "</div></div>" +
@@ -1047,11 +1118,12 @@ function viewPrep(body, me, o) {
   function pour(k, btn) {
     if (totalMl() + scoop > CAP) { shake($("cup")); toast("量杯裝不下了！", "bad"); return; }
     pours.push({ k: k, ml: scoop }); $("hint").className = "hint"; $("hint").textContent = "";
+    SND.fx("pour");
     const dr = document.createElement("i"); dr.className = "drop"; dr.style.background = ING[k].c; $("drops").appendChild(dr); setTimeout(function () { dr.remove(); }, 520);
     if (btn) { btn.classList.remove("tilt"); void btn.offsetWidth; btn.classList.add("tilt"); }
     draw();
   }
-  $("scoops").onclick = function (e) { const b = e.target.closest("[data-ml]"); if (!b) return; scoop = +b.dataset.ml; Array.prototype.forEach.call($("scoops").querySelectorAll("button"), function (x) { x.classList.toggle("on", x === b); }); };
+  $("scoops").onclick = function (e) { const b = e.target.closest("[data-ml]"); if (!b) return; scoop = +b.dataset.ml; SND.fx("pick"); Array.prototype.forEach.call($("scoops").querySelectorAll("button"), function (x) { x.classList.toggle("on", x === b); }); };
   Array.prototype.forEach.call($("shelf").children, function (b) {
     const k = b.dataset.k;
     makeDrag(b, ING[k].e, ING[k].c, function (tap, x, y) {
@@ -1060,22 +1132,23 @@ function viewPrep(body, me, o) {
       if (x > r.left - 24 && x < r.right + 24 && y > r.top - 24 && y < r.bottom + 24) pour(k, b); else toast("要拖進量杯裡喔", "bad");
     });
   });
-  $("undo").onclick = function () { pours.pop(); draw(); };
-  $("clr").onclick = function () { pours.length = 0; $("hint").className = "hint"; $("hint").textContent = ""; draw(); };
+  $("undo").onclick = function () { pours.pop(); SND.fx("whoosh"); draw(); };
+  $("clr").onclick = function () { pours.length = 0; SND.fx("trash"); $("hint").className = "hint"; $("hint").textContent = ""; draw(); };
   $("sendPrep").onclick = function () {
     if (!exact()) { shake($("need")); return; }
-    $("sendPrep").disabled = true;
-    writeRec(o, { prep: { amounts: counts(), v: 3 }, stage: "調飲" }, "調飲中").then(function () { toast("原料已送到調飲站 🧪→🍹", "good"); });
+    $("sendPrep").disabled = true; SND.fx("whoosh");
+    const x = addTm(o, "prep", takeTime(TK), me.name);
+    writeRec(o, { prep: { amounts: counts(), v: 3 }, stage: "調飲", tm: x.tm, by: x.by }, "調飲中").then(function () { toast("原料已送到調飲站 🧪→🍹", "good"); });
   };
   draw();
 }
 
-/* —— 調飲：依序倒入 → 畫圈攪拌 → 5 次搖勻 —— */
+/* —— 調飲：依序倒入 → 畫圈攪拌 → 3 次搖勻 —— */
 function viewMix(body, me, o) {
-  const sp = specOf(o), keys = Object.keys(sp.drink.rec), amounts = (o.data.prep && o.data.prep.amounts) || sp.need;
+  const sp = specOf(o), keys = Object.keys(sp.drink.rec), amounts = (o.data.prep && o.data.prep.amounts) || sp.need, TK = o.id + "|mix"; t0Of(TK);
   const total = keys.reduce(function (s, k) { return s + (amounts[k] || 0); }, 0) || 1;
   let step = 0, mixErr = 0; const layers = [];
-  body.innerHTML = '<div class="panel stepIn"><h3>🍹 調飲站　<small>' + sp.code + "：" + sp.drink.e + sp.drink.n + "</small></h3>" + (o.data.returns > 0 ? '<div class="hint bad">⚠ 品檢退回，重新調製這一批！</div>' : "") +
+  body.innerHTML = '<div class="panel stepIn"><h3>🍹 調飲站　<small>' + sp.code + "：" + sp.drink.e + sp.drink.n + "</small>" + qNote(me, "調飲") + "</h3>" + (o.data.returns > 0 ? '<div class="hint bad">⚠ 品檢退回，重新調製這一批！</div>' : "") +
     '<div style="font-weight:800;font-size:14px">已送達原料：</div><div class="need">' + keys.map(function (k) { return '<span class="n ok">' + ING[k].e + ING[k].n + " " + amounts[k] + "ml</span>"; }).join("") + "</div>" +
     '<div class="steps" id="steps"></div><div class="shaker" id="shaker"></div><div id="act"></div><div class="hint" id="hint"></div></div>';
   function drawShaker() {
@@ -1087,17 +1160,18 @@ function viewMix(body, me, o) {
     $("pbtns").onclick = function (e) {
       const b = e.target.closest("[data-k]"); if (!b) return; const k = b.dataset.k;
       if (k === keys[step]) {
+        SND.fx("pour");
         const st = document.createElement("i"); st.className = "stream"; st.style.background = ING[k].c; $("shaker").appendChild(st); setTimeout(function () { st.remove(); }, 600);
         layers.push({ c: ING[k].c, u: amounts[k] }); step++;
         setTimeout(function () { drawShaker(); }, 350); drawSteps(); $("hint").textContent = "";
         if (step >= keys.length) setTimeout(stirPhase, 700);
-      } else { mixErr++; shake(b); $("hint").className = "hint bad"; $("hint").textContent = "順序不對！現在要先加「" + ING[keys[step]].n + "」（-2 分）。"; }
+      } else { mixErr++; SND.fx("bad"); shake(b); $("hint").className = "hint bad"; $("hint").textContent = "順序不對！現在要先加「" + ING[keys[step]].n + "」（-1 分）。"; }
     };
     drawShaker(); drawSteps();
   }
   function stirPhase() {
     drawSteps();
-    $("act").innerHTML = '<div style="text-align:center;font-weight:800">② 攪拌：用手指在圓盤上畫圈，攪 2 圈</div><div class="stirpad" id="pad"><div class="prog" id="prog"></div><div class="spoon" id="spoon">🥄</div><div class="pt" id="pt">0.0 / 2 圈</div></div>';
+    $("act").innerHTML = '<div style="text-align:center;font-weight:800">② 攪拌：用手指在圓盤上畫圈，攪 1 圈</div><div class="stirpad" id="pad"><div class="prog" id="prog"></div><div class="spoon" id="spoon">🥄</div><div class="pt" id="pt">0.0 / 1 圈</div></div>';
     const pad = $("pad"); let last = null, accum = 0, done = false;
     const ang = function (e) { const r = pad.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); };
     pad.addEventListener("pointerdown", function (e) { e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (x) {} last = ang(e); });
@@ -1106,70 +1180,74 @@ function viewMix(body, me, o) {
       const a = ang(e); let d = a - last; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; last = a; accum += Math.abs(d);
       const turns = accum / (2 * Math.PI);
       $("spoon").style.transform = "rotate(" + (a * 180 / Math.PI + 90) + "deg)";
-      $("prog").style.background = "conic-gradient(#14b8a6 " + Math.min(360, turns / 2 * 360) + "deg,#eee 0)";
-      $("pt").textContent = Math.min(2, turns).toFixed(1) + " / 2 圈"; $("shaker").classList.add("stirring");
-      if (turns >= 2) { done = true; $("shaker").classList.remove("stirring"); toast("攪拌完成！", "good"); setTimeout(shakePhase, 500); }
+      $("prog").style.background = "conic-gradient(#14b8a6 " + Math.min(360, turns * 360) + "deg,#eee 0)";
+      $("pt").textContent = Math.min(1, turns).toFixed(1) + " / 1 圈"; $("shaker").classList.add("stirring"); SND.fx("swish");
+      if (turns >= 1) { done = true; $("shaker").classList.remove("stirring"); toast("攪拌完成！", "good"); setTimeout(shakePhase, 500); }
     });
     const end = function () { last = null; if ($("shaker")) $("shaker").classList.remove("stirring"); };
     pad.addEventListener("pointerup", end); pad.addEventListener("pointercancel", end);
   }
   function shakePhase() {
-    $("act").innerHTML = '<div style="text-align:center;font-weight:800">③ 搖勻：指針進入綠色區塊時按「搖！」，共 5 下（綠區會移動、越來越快）</div><div class="meter"><div class="zone" id="zone"></div><div class="mk" id="mk"></div></div><div class="shots" id="shots">○ ○ ○ ○ ○</div><button class="big" id="shakeBtn" type="button">🫨 搖！</button>';
-    const spd = [1.0, 1.25, 1.5, 1.75, 2.0], hits = []; let cur = 0.5, center = 0.5, raf = 0; const t0 = performance.now();
-    function setZone() { center = 0.3 + Math.random() * 0.4; $("zone").style.left = (center * 100 - 10) + "%"; }
+    $("act").innerHTML = '<div style="text-align:center;font-weight:800">③ 搖勻：指針進入綠色區塊時按「搖！」，共 3 下（綠區會移動）</div><div class="meter"><div class="zone" id="zone" style="width:30%"></div><div class="mk" id="mk"></div></div><div class="shots" id="shots">○ ○ ○</div><button class="big" id="shakeBtn" type="button">🫨 搖！</button>';
+    const spd = [0.9, 1.1, 1.3], hits = []; let cur = 0.5, center = 0.5, raf = 0; const t0 = performance.now();
+    function setZone() { center = 0.3 + Math.random() * 0.4; $("zone").style.left = (center * 100 - 15) + "%"; }
     setZone(); $("shaker").classList.add("shaking");
-    const loop = function (now) { const x = ((now - t0) / 1000 * spd[Math.min(hits.length, 4)]) % 2; cur = x < 1 ? x : 2 - x; const mk = $("mk"); if (mk) mk.style.left = cur * 100 + "%"; raf = requestAnimationFrame(loop); };
+    const loop = function (now) { const x = ((now - t0) / 1000 * spd[Math.min(hits.length, 2)]) % 2; cur = x < 1 ? x : 2 - x; const mk = $("mk"); if (mk) mk.style.left = cur * 100 + "%"; raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop); cleanups.push(function () { cancelAnimationFrame(raf); });
     $("shakeBtn").addEventListener("pointerdown", function (e) {
-      e.preventDefault(); if (hits.length >= 5) return;
-      const c = Math.max(0, 1 - Math.abs(cur - center) / 0.65); hits.push(c);
-      $("shots").textContent = [0, 1, 2, 3, 4].map(function (i) { return i < hits.length ? (hits[i] > 0.8 ? "⭐" : (hits[i] > 0.5 ? "👍" : "💦")) : "○"; }).join(" ");
+      e.preventDefault(); if (hits.length >= 3) return;
+      const c = Math.max(0, 1 - Math.abs(cur - center) / 0.8); hits.push(c); SND.fx("shake", c);
+      $("shots").textContent = [0, 1, 2].map(function (i) { return i < hits.length ? (hits[i] > 0.8 ? "⭐" : (hits[i] > 0.5 ? "👍" : "💦")) : "○"; }).join(" ");
       shake($("shaker")); $("hint").className = "hint " + (c > 0.8 ? "good" : (c > 0.5 ? "" : "bad")); $("hint").textContent = c > 0.8 ? "搖得漂亮！" : (c > 0.5 ? "還行，再準一點" : "偏掉了～");
-      if (hits.length < 5) { setZone(); return; }
+      if (hits.length < 3) { setZone(); return; }
       cancelAnimationFrame(raf); $("shaker").classList.remove("shaking");
-      const mean = hits.reduce(function (s, v) { return s + v; }, 0) / hits.length, acc = Math.max(0, Math.min(1, mean * 1.1 + 0.05 - 0.03 * mixErr));
+      const mean = hits.reduce(function (s, v) { return s + v; }, 0) / hits.length, acc = Math.max(0, Math.min(1, mean * 1.1 + 0.05 - 0.02 * mixErr));
       $("act").innerHTML = '<div style="text-align:center;font-size:20px;font-weight:900;margin:8px 0">搖勻品質 ' + Math.round(acc * 100) + '%</div><button class="big green" id="sendMix" type="button">送入待檢區 ▶</button>';
       $("sendMix").onclick = function () {
-        $("sendMix").disabled = true;
-        writeRec(o, { mix: { acc: +acc.toFixed(3), tries: (o.data.returns || 0) + 1 }, mixErr: (o.data.mixErr || 0) + mixErr, stage: "品檢" }, "品檢中").then(function () { toast("成品送入待檢區 🍹→🔍", "good"); });
+        $("sendMix").disabled = true; SND.fx("whoosh");
+        const x = addTm(o, "mix", takeTime(TK), me.name);
+        writeRec(o, { mix: { acc: +acc.toFixed(3), tries: (o.data.returns || 0) + 1 }, mixErr: (o.data.mixErr || 0) + mixErr, stage: "品檢", tm: x.tm, by: x.by }, "品檢中").then(function () { toast("成品送入待檢區 🍹→🔍", "good"); });
       };
     });
   }
   pourPhase();
 }
 
-/* —— 品檢：2 個樣本 × 4 項檢測值，逐項判斷合格／不合格 —— */
+/* —— 品檢：2 個樣本 × 3 項檢測值，逐項判斷合格／不合格 —— */
 function viewQc(body, me, o) {
-  const sp = specOf(o), d = o.data, mix = d.mix || { acc: 0.85, tries: 1 }, rd = readings(sp, mix.acc, mix.tries);
-  const marks = [[null, null, null, null], [null, null, null, null]], tag = ["樣本 A", "樣本 B"]; let cur = 0, qerr = 0, locked = false;
-  body.innerHTML = '<div class="panel qcwrap stepIn" id="qcp"><h3>🔍 品檢站　<small>' + sp.code + "（第 " + mix.tries + ' 次送檢）</small></h3><div class="hint" style="margin:0 0 6px">每個樣本有 4 項檢測值。逐項對照「合格範圍」，點 ✓（合格）或 ✗（不合格）。8 項都標完才能送出，判斷錯誤要重標。</div>' +
+  const sp = specOf(o), d = o.data, mix = d.mix || { acc: 0.85, tries: 1 }, rd = readings(sp, mix.acc, mix.tries), TK = o.id + "|qc"; t0Of(TK);
+  const marks = [[null, null, null], [null, null, null]], tag = ["樣本 A", "樣本 B"]; let cur = 0, qerr = 0, locked = false;
+  body.innerHTML = '<div class="panel qcwrap stepIn" id="qcp"><h3>🔍 品檢站　<small>' + sp.code + "（第 " + mix.tries + " 次送檢）</small>" + qNote(me, "品檢") + '</h3><div class="hint" style="margin:0 0 6px">每個樣本有 3 項檢測值。逐項對照「合格範圍」，點 ✓（合格）或 ✗（不合格）。6 項都標完才能送出，判斷錯誤要重標。</div>' +
     '<div class="scanrow">' + [0, 1].map(function (i) { return '<div class="bwrap' + (i === 0 ? " sel" : "") + '" data-b="' + i + '">' + bottleSVG(sp, tag[i], i) + '<div class="laser"></div><div class="bt" id="bt' + i + '"></div></div>'; }).join("") + '</div>' +
     '<div id="rows" class="scan"></div><button class="big" id="sub" type="button" disabled>送出判定</button><div class="hint" id="hint"></div></div>';
-  function showVal(x) { return (x.k === "ml" && rd.asL) ? (x.v / 1000).toFixed(3) + " L" : x.v.toFixed(x.dec) + " " + x.u; }
+  function showVal(x) { return x.v.toFixed(x.dec) + " " + x.u; }
   function rangeTxt(x) { return x.lo.toFixed(x.dec) + "～" + x.hi.toFixed(x.dec) + " " + x.u; }
   function drawRows() {
     $("rows").innerHTML = '<div style="font-weight:900;margin:6px 0">' + tag[cur] + '</div>' + rd.samples[cur].map(function (x, i) {
       return '<div class="qrow"><div class="qn">' + x.n + '</div><div class="qv">' + showVal(x) + '</div><div class="qr">合格 ' + rangeTxt(x) + '</div><div class="qm"><button type="button" class="m1' + (marks[cur][i] === 1 ? " on" : "") + '" data-i="' + i + '" data-m="1">✓</button><button type="button" class="m0' + (marks[cur][i] === 0 ? " on" : "") + '" data-i="' + i + '" data-m="0">✗</button></div></div>';
     }).join("");
-    let all = 0; [0, 1].forEach(function (b) { const n = marks[b].filter(function (m) { return m !== null; }).length; all += n; $("bt" + b).textContent = tag[b] + " " + n + "/4"; });
-    $("sub").disabled = all < 8;
+    let all = 0; [0, 1].forEach(function (b) { const n = marks[b].filter(function (m) { return m !== null; }).length; all += n; $("bt" + b).textContent = tag[b] + " " + n + "/3"; });
+    $("sub").disabled = all < 6;
   }
   const scanT = setTimeout(function () { $("rows").classList.remove("scan"); }, 1300); cleanups.push(function () { clearTimeout(scanT); });
+  SND.fx("scan");
   Array.prototype.forEach.call(document.querySelectorAll(".bwrap"), function (w) { w.onclick = function () { cur = +w.dataset.b; Array.prototype.forEach.call(document.querySelectorAll(".bwrap"), function (x) { x.classList.toggle("sel", x === w); }); drawRows(); }; });
-  $("rows").onclick = function (e) { const b = e.target.closest("[data-m]"); if (!b || locked) return; marks[cur][+b.dataset.i] = +b.dataset.m; drawRows(); };
+  $("rows").onclick = function (e) { const b = e.target.closest("[data-m]"); if (!b || locked) return; marks[cur][+b.dataset.i] = +b.dataset.m; SND.fx(+b.dataset.m ? "mark1" : "mark0"); drawRows(); };
   $("sub").onclick = function () {
     if (locked) return;
     const bad = []; rd.samples.forEach(function (rows, b) { rows.forEach(function (x, i) { if (marks[b][i] !== (x.ok ? 1 : 0)) bad.push(b); }); });
     if (bad.length) {
       qerr++; const who = bad.filter(function (v, i) { return bad.indexOf(v) === i; }).map(function (b) { return tag[b]; }).join("、");
-      $("hint").className = "hint bad"; $("hint").textContent = "❌ 有 " + bad.length + " 項判斷不正確（" + who + "），請重新核對（-4 分）。"; shake($("qcp")); toast("判斷有誤，請重新核對", "bad"); return;
+      $("hint").className = "hint bad"; $("hint").textContent = "❌ 有 " + bad.length + " 項判斷不正確（" + who + "），請重新核對（-2 分）。"; shake($("qcp")); toast("判斷有誤，請重新核對", "bad"); return;
     }
     locked = true; const pass = rd.ok;
     const st = document.createElement("div"); st.className = "stamp"; st.style.color = pass ? "#2a9d55" : "#e5383b"; st.style.borderColor = st.style.color; st.textContent = pass ? "合格" : "退回"; $("qcp").appendChild(st);
+    SND.fx("stamp"); setTimeout(function () { SND.fx(pass ? "pass" : "fail"); }, 250);
     toast(pass ? "全數合格，放行！" : "判定正確：有不合格項目，退回調飲", pass ? "good" : "bad");
+    const x = addTm(o, "qc", takeTime(TK), me.name);
     setTimeout(function () {
-      if (pass) writeRec(o, { stage: "出貨", qcErr: (d.qcErr || 0) + qerr }, "出貨中");
-      else writeRec(o, { stage: "調飲", returns: (d.returns || 0) + 1, qcErr: (d.qcErr || 0) + qerr }, "退回調飲");
+      if (pass) writeRec(o, { stage: "出貨", qcErr: (d.qcErr || 0) + qerr, tm: x.tm, by: x.by }, "出貨中");
+      else writeRec(o, { stage: "調飲", returns: (d.returns || 0) + 1, qcErr: (d.qcErr || 0) + qerr, tm: x.tm, by: x.by }, "退回調飲");
     }, 1000);
   };
   drawRows();
@@ -1177,11 +1255,11 @@ function viewQc(body, me, o) {
 
 /* —— 包裝出貨：紙箱、標籤、杯數、保冷劑都對了才能封箱 —— */
 function viewShip(body, me, o) {
-  const sp = specOf(o), opts = []; [2, 4, 6].forEach(function (s) { [true, false].forEach(function (c) { opts.push({ s: s, c: c }); }); });
+  const sp = specOf(o), opts = [], TK = o.id + "|ship"; t0Of(TK); [2, 4, 6].forEach(function (s) { [true, false].forEach(function (c) { opts.push({ s: s, c: c }); }); });
   let carton = null, label = null, cups = 0, ice = 0, fails = 0, sealing = false;
-  body.innerHTML = '<div class="panel stepIn"><h3>📦 包裝出貨　<small>' + sp.code + '</small></h3><div class="ticket" style="padding:8px;margin-bottom:10px"><div class="nm" style="font-size:20px">' + sp.drink.e + sp.drink.n + " × " + sp.qty + ' 杯</div><div class="sub" style="margin:0">客戶：' + esc(sp.cust) + "｜" + (sp.cold ? "❄ 冷藏" : "☀ 常溫") + "｜單號 " + sp.code + "</div></div>" +
+  body.innerHTML = '<div class="panel stepIn"><h3>📦 包裝出貨　<small>' + sp.code + "</small>" + qNote(me, "出貨") + '</h3><div class="ticket" style="padding:8px;margin-bottom:10px"><div class="nm" style="font-size:20px">' + sp.drink.e + sp.drink.n + " × " + sp.qty + ' 杯</div><div class="sub" style="margin:0">客戶：' + esc(sp.cust) + "｜" + (sp.cold ? "❄ 冷藏" : "☀ 常溫") + "｜單號 " + sp.code + "</div></div>" +
     '<label>① 選紙箱（依杯數與溫層）</label><div class="cartons" id="cartons">' + opts.map(function (x, i) { return '<button type="button" class="carton" data-i="' + i + '">' + cartonSVG(x.s, x.c) + "<br>" + x.s + " 杯裝・" + (x.c ? "冷藏" : "常溫") + "</button>"; }).join("") + "</div>" +
-    '<label>② 貼對出貨標籤</label><div class="grid g2" id="labels">' + sp.labels.map(function (l, i) { return '<button type="button" class="pick" data-l="' + i + '">' + esc(l.cust) + "<br><small>" + l.code + "</small></button>"; }).join("") + "</div>" +
+    '<label>② 貼對出貨標籤</label><div class="grid g3" id="labels">' + sp.labels.map(function (l, i) { return '<button type="button" class="pick" data-l="' + i + '">' + esc(l.cust) + "<br><small>" + l.code + "</small></button>"; }).join("") + "</div>" +
     '<label>③ 把成品裝進箱子</label><div class="boxv" id="boxv"><div class="boxin" id="boxin"></div><div class="boxlab" id="boxlab">（尚未貼標）</div></div>' +
     '<div class="row2"><button class="sm" id="cupP" type="button">＋ 放入一杯</button><button class="sm" id="cupM" type="button">－ 拿出一杯</button></div>' +
     '<label>④ 保冷劑數量</label><div class="stepper"><button type="button" id="im">−</button><b id="iv">0</b><button type="button" id="ip">＋</button></div>' +
@@ -1191,12 +1269,12 @@ function viewShip(body, me, o) {
     $("boxin").innerHTML = h; $("iv").textContent = ice;
     $("boxlab").textContent = label ? "🏷 " + label.cust + "｜" + label.code : "（尚未貼標）";
   }
-  $("cartons").onclick = function (e) { const b = e.target.closest("[data-i]"); if (!b) return; carton = opts[+b.dataset.i]; Array.prototype.forEach.call($("cartons").children, function (c) { c.className = "carton" + (c === b ? " on" : ""); }); };
-  $("labels").onclick = function (e) { const b = e.target.closest("[data-l]"); if (!b) return; label = sp.labels[+b.dataset.l]; Array.prototype.forEach.call($("labels").children, function (c) { c.className = "pick" + (c === b ? " on" : ""); }); drawBox(); };
-  $("cupP").onclick = function () { if (cups < 8) { cups++; drawBox(); } };
-  $("cupM").onclick = function () { if (cups > 0) { cups--; drawBox(); } };
-  $("ip").onclick = function () { if (ice < 5) { ice++; drawBox(); } };
-  $("im").onclick = function () { if (ice > 0) { ice--; drawBox(); } };
+  $("cartons").onclick = function (e) { const b = e.target.closest("[data-i]"); if (!b) return; carton = opts[+b.dataset.i]; SND.fx("box"); Array.prototype.forEach.call($("cartons").children, function (c) { c.className = "carton" + (c === b ? " on" : ""); }); };
+  $("labels").onclick = function (e) { const b = e.target.closest("[data-l]"); if (!b) return; label = sp.labels[+b.dataset.l]; SND.fx("paper"); Array.prototype.forEach.call($("labels").children, function (c) { c.className = "pick" + (c === b ? " on" : ""); }); drawBox(); };
+  $("cupP").onclick = function () { if (cups < 8) { cups++; SND.fx("plop"); drawBox(); } };
+  $("cupM").onclick = function () { if (cups > 0) { cups--; SND.fx("whoosh"); drawBox(); } };
+  $("ip").onclick = function () { if (ice < 5) { ice++; SND.fx("ice"); drawBox(); } };
+  $("im").onclick = function () { if (ice > 0) { ice--; SND.fx("whoosh"); drawBox(); } };
   $("shipBtn").onclick = function () {
     if (sealing) return;
     const bad = [];
@@ -1205,32 +1283,35 @@ function viewShip(body, me, o) {
     if (cups !== sp.qty) bad.push("杯數不符");
     if (ice !== sp.iceNeed) bad.push("保冷劑數量不符");
     if (bad.length) {
-      fails++; $("hint").className = "hint bad"; $("hint").innerHTML = "❌ 檢查不通過，修正前不能出貨（-5 分）：<br>" + bad.map(function (b) { return "・" + b; }).join("<br>");
+      fails++; $("hint").className = "hint bad"; $("hint").innerHTML = "❌ 檢查不通過，修正前不能出貨（-3 分）：<br>" + bad.map(function (b) { return "・" + b; }).join("<br>");
       shake($("boxv")); toast("封箱檢查沒過", "bad"); return;
     }
     sealing = true; $("shipBtn").disabled = true; $("boxv").classList.add("sealed"); $("hint").className = "hint good"; $("hint").textContent = "封箱完成，出貨中…";
+    SND.fx("tape"); setTimeout(function () { SND.fx("truck"); }, 600);
     const tr = document.createElement("div"); tr.className = "truck"; tr.textContent = "🚚💨"; document.body.appendChild(tr); setTimeout(function () { tr.remove(); }, 1300);
-    const d2 = Object.assign({}, o.data, { wrongBox: (o.data.wrongBox || 0) + fails }), score = calcScore(d2, sp.qty);
+    const d2 = Object.assign({}, o.data, { wrongBox: (o.data.wrongBox || 0) + fails }), score = calcScore(d2, sp.qty), x = addTm(o, "ship", takeTime(TK), me.name);
     setTimeout(function () {
-      writeRec(o, { stage: "完成", wrongBox: d2.wrongBox, score: score, doneAt: new Date().toISOString() }, "已完成").then(function () { toast("🎉 出貨完成！+" + score + " 分", "good"); confetti(1800); });
+      writeRec(o, { stage: "完成", wrongBox: d2.wrongBox, score: score, doneAt: new Date().toISOString(), tm: x.tm, by: x.by }, "已完成").then(function () { toast("🎉 出貨完成！+" + score + " 分", "good"); confetti(1800); });
     }, 900);
   };
   drawBox();
 }
 
 /* ---------- 畫面：工廠總覽 ---------- */
-let lastRank = null, seenAnn = {}, seenLucky = {};
+let lastRank = null, seenAnn = {}, seenVip = {};
 function whoAt(tid, role) {
   const ps = state.players.filter(function (p) { return p.data.team === tid && (p.data.role === role); });
   const all = state.players.filter(function (p) { return p.data.team === tid && p.data.role === "all"; });
   const l = ps.length ? ps : all;
   return l.length ? l.map(function (p) { return esc(p.data.name); }).join("、") : "缺人";
 }
+const STG_IDX = { "備料": 1, "調飲": 2, "品檢": 3, "出貨": 4 };
 function renderLine() {
   const ph = phase(), box = $("teams"), rk = ranking();
   let top = "";
-  if (state.round && state.round.data.announced) top = '<button class="big" id="showPod" type="button">🏆 看頒獎典禮</button>';
-  $("lineTop").innerHTML = top; if ($("showPod")) $("showPod").onclick = function () { showPodium(); };
+  if (ph === "ended" && rk.length) top += '<button class="big green" id="showVip" type="button">👑 看各組最有效率的職位</button>';
+  if (state.round && state.round.data.announced) top += '<button class="big" id="showPod" type="button">🏆 看頒獎典禮</button>';
+  $("lineTop").innerHTML = top; if ($("showPod")) $("showPod").onclick = function () { showPodium(); }; if ($("showVip")) $("showVip").onclick = function () { showVip(false); };
   if (!rk.length) { box.innerHTML = '<div class="panel empty">還沒有隊伍。先到「報到」加入一組！</div>'; return; }
   if (box.firstElementChild && box.firstElementChild.className === "panel empty") box.innerHTML = "";
   const keep = {};
@@ -1241,29 +1322,37 @@ function renderLine() {
       card = document.createElement("div"); card.id = id; card.className = "tcard"; card.style.setProperty("--tc", t.color);
       card.innerHTML = '<div class="th"><span class="rk"></span><b class="tn">' + t.e + " " + t.name + '</b><span class="sc"></span></div><div class="tsub"></div><div class="stations">' +
         STAGES.map(function (st, j) { const r = ROLE(STAGE_ROLE[st]); return '<div class="st" data-i="' + j + '"><span class="ic">' + r.e + "</span>" + r.name + "<small></small></div>"; }).join("") +
-        '</div><div class="track"><div class="conv"></div><span class="deco d1">🥤</span><span class="deco d2">🧋</span><span class="deco d3">🍹</span><div class="bot">🧋</div></div><div class="tmsg"></div>';
+        '</div><div class="track"><div class="conv"></div><span class="deco d1">🥤</span><span class="deco d2">🧋</span><span class="deco d3">🍹</span><div class="bots"></div></div><div class="tmsg"></div>';
       box.appendChild(card);
     }
     card.style.order = i;
     card.querySelector(".rk").textContent = ["🥇", "🥈", "🥉"][i] || (i + 1);
     countTo(card.querySelector(".sc"), s.score);
     card.querySelector(".tsub").textContent = "完成 " + s.done + " 單・" + s.cups + " 杯・良率 " + (s.yield === null ? "--" : s.yield + "%");
-    const ctx = s.ctx, sIdx = STAGES.indexOf(ctx.stage);
-    const since = ctx.cur ? new Date(ctx.cur.updated_at || ctx.cur.created_at).getTime() : (ctx.last ? new Date(ctx.last.updated_at || ctx.last.created_at).getTime() : (state.round && state.round.data.startAt) || 0);
-    const stuckSec = Math.floor((nowMs() - since) / 1000), stuck = ph === "running" && stuckSec > 35;
-    Array.prototype.forEach.call(card.querySelectorAll(".st"), function (el, j) {
-      el.className = "st" + (ph !== "ended" && j === sIdx ? " on" : "") + (stuck && j === sIdx ? " stuck" : "");
-      el.querySelector("small").textContent = whoAt(t.id, STAGE_ROLE[STAGES[j]]);
-    });
-    const bot = card.querySelector(".bot"), left = ((sIdx + 0.5) / 5 * 100);
-    const prev = bot.dataset.i === undefined ? sIdx : +bot.dataset.i;
-    bot.classList.toggle("snap", ctx.stage === "待接單" && prev > 0);
-    bot.dataset.i = sIdx; bot.style.left = left + "%";
-    bot.textContent = ctx.cur ? specOf(ctx.cur).drink.e : "🧋";
-    const msg = card.querySelector(".tmsg");
+    const Q = teamQ(t.id), lastO = Q.os.length ? Q.os[Q.os.length - 1] : null;
+    const upd = function (o) { return new Date(o.updated_at || o.created_at).getTime(); };
+    const stuck = {};
     if (ph === "running") {
-      if (stuck) { msg.className = "tmsg bad"; msg.textContent = "⚠ " + ROLE(STAGE_ROLE[ctx.stage]).name + "站卡關 " + stuckSec + " 秒！"; }
-      else { msg.className = "tmsg"; msg.textContent = ctx.cur ? "訂單 " + specOf(ctx.cur).code + "・" + specOf(ctx.cur).drink.n + " ×" + specOf(ctx.cur).qty + "・" + ctx.stage + "站" + (ctx.cur.data.returns ? "（已退回 " + ctx.cur.data.returns + " 次）" : "") : "等待接單換單…"; }
+      ["備料", "調飲", "品檢", "出貨"].forEach(function (sg) { if (Q.q[sg].length && (nowMs() - Math.min.apply(null, Q.q[sg].map(upd))) / 1000 > 35) stuck[sg] = Math.floor((nowMs() - Math.min.apply(null, Q.q[sg].map(upd))) / 1000); });
+      if (!Q.active.length) { const since = lastO ? upd(lastO) : (state.round && state.round.data.startAt) || 0; if ((nowMs() - since) / 1000 > 35) stuck["待接單"] = Math.floor((nowMs() - since) / 1000); }
+    }
+    Array.prototype.forEach.call(card.querySelectorAll(".st"), function (el, j) {
+      const sg = STAGES[j], n = j === 0 ? 0 : Q.q[sg].length, lit = ph === "running" && (j === 0 ? Q.canOrder : n > 0);
+      el.className = "st" + (lit ? " on" : "") + (stuck[sg] ? " stuck" : "");
+      el.querySelector("small").textContent = whoAt(t.id, STAGE_ROLE[sg]) + (n > 0 ? " ×" + n : "");
+    });
+    const bots = card.querySelector(".bots"), seen = {}, perStage = {};
+    Q.active.forEach(function (o) {
+      const no = o.data.no, sg = o.data.stage, k = perStage[sg] = (perStage[sg] || 0) + 1; seen[no] = 1;
+      let b = bots.querySelector('[data-no="' + no + '"]');
+      if (!b) { b = document.createElement("div"); b.className = "bot snap"; b.dataset.no = no; b.style.left = "4%"; bots.appendChild(b); void b.offsetWidth; b.classList.remove("snap"); }
+      b.textContent = specOf(o).drink.e; b.style.left = (((STG_IDX[sg] || 1) + 0.5) / 5 * 100 + (k - 1) * 3.5) + "%";
+    });
+    Array.prototype.slice.call(bots.children).forEach(function (b) { if (!seen[b.dataset.no]) b.remove(); });
+    const msg = card.querySelector(".tmsg"), sk = Object.keys(stuck)[0];
+    if (ph === "running") {
+      if (sk) { msg.className = "tmsg bad"; msg.textContent = "⚠ " + ROLE(STAGE_ROLE[sk]).name + "站卡關 " + stuck[sk] + " 秒！"; }
+      else { msg.className = "tmsg"; msg.textContent = Q.active.length ? "在製 " + Q.active.length + " 張：" + ["備料", "調飲", "品檢", "出貨"].filter(function (g) { return Q.q[g].length; }).map(function (g) { return g + Q.q[g].length; }).join("・") : "等待接單…"; }
     } else { msg.className = "tmsg"; msg.textContent = ph === "ended" ? "比賽結束" : "等待開賽"; }
   });
   Array.prototype.slice.call(box.children).forEach(function (c) { if (c.id && !keep[c.id]) c.remove(); });
@@ -1276,64 +1365,78 @@ function renderLine() {
   } else lastRank = null;
 }
 
-/* ---------- 頒獎與幸運獎 ---------- */
+/* ---------- 頒獎與 VIP ---------- */
 function showPodium() {
   const rk = ranking().slice(0, 3); if (!rk.length) return;
   const heights = [200, 150, 110], order = rk.length === 1 ? [0] : (rk.length === 2 ? [1, 0] : [1, 0, 2]);
   const ov = document.createElement("div"); ov.className = "overlay";
   ov.innerHTML = "<h2>🏆 冠軍出爐！</h2><div class=\"podium\">" + order.map(function (i) {
     const x = rk[i]; return '<div class="c p' + (i + 1) + '"><div style="font-size:30px">' + ["🥇", "🥈", "🥉"][i] + "</div>" + x.t.e + " " + x.t.name + "<br>" + x.s.score + ' 分<div class="blk" style="height:' + heights[i] + "px;background:" + x.t.color + '">' + (i + 1) + "</div></div>";
-  }).join("") + '</div><button class="big" style="max-width:260px;margin-top:20px" type="button">關閉</button>';
-  ov.querySelector("button").onclick = function () { ov.remove(); };
+  }).join("") + '</div><button class="big" style="max-width:260px;margin-top:20px" type="button">下一頁：👑 VIP 頒獎</button><a href="#" class="skip" style="color:#fff;margin-top:12px">直接關閉</a>';
+  ov.querySelector("button").onclick = function () { ov.remove(); showVip(true); };
+  ov.querySelector(".skip").onclick = function (e) { e.preventDefault(); ov.remove(); };
   document.body.appendChild(ov); setTimeout(function () { confetti(5000); }, 1300);
 }
-function showLucky(l) {
-  const names = state.players.map(function (p) { return p.data.name; }); if (!names.length) names.push(l.name);
-  const ov = document.createElement("div"); ov.className = "overlay";
-  ov.innerHTML = '<h2>🎁 幸運獎抽獎中…</h2><div class="lucky" id="lk">?</div><button class="big" style="max-width:260px;margin-top:20px" type="button">關閉</button>';
-  ov.querySelector("button").onclick = function () { ov.remove(); };
-  document.body.appendChild(ov);
-  let n = 0; const iv = setInterval(function () {
-    n++; const el = ov.querySelector("#lk"); if (!el) return clearInterval(iv);
-    if (n < 26) el.textContent = names[n % names.length];
-    else { clearInterval(iv); el.textContent = "🎉 " + l.name + "（" + TEAM(l.team).name + "）"; el.style.animation = "pop .5s"; ov.querySelector("h2").textContent = "🎁 幸運獎得主！"; confetti(4000); }
-  }, 80);
+function showVip(award) {
+  const rk = ranking(); if (!rk.length) { toast("目前還沒有隊伍資料"); return; }
+  const ov = document.createElement("div"); ov.className = "overlay scroll";
+  let html = "<h2>" + (award ? "👑 VIP 頒獎" : "⏱ 各組最有效率的職位") + '</h2><div class="vnote">效率＝標準作業時間 ÷ 實際平均耗時；越高越有效率。</div>';
+  rk.forEach(function (x, i) {
+    const v = vipOf(x.t.id), st = v.stats;
+    html += '<div class="vcard" style="--tc:' + x.t.color + ";animation-delay:" + (i * 0.25) + 's"><div class="vh"><b>' + x.t.e + " " + x.t.name + "</b></div>";
+    if (v.best) {
+      const r = ROLE(v.best), b = st[v.best];
+      html += '<div class="vbest"><span class="crown">👑</span><div><b>VIP：' + r.e + " " + r.name + "</b><br>" + (b.names.length ? esc(b.names.join("、")) : "（無名單）") + "<br><small>平均 " + b.avg.toFixed(1) + " 秒／張・效率 " + b.eff + "%</small></div></div>";
+    } else html += '<div class="vbest"><div>這組沒有足夠的資料（沒有完成任何交棒）。</div></div>';
+    html += ["order", "prep", "mix", "qc", "ship"].map(function (rid) {
+      const b = st[rid], r = ROLE(rid);
+      return '<div class="vrow' + (rid === v.best ? " top" : "") + '"><span>' + r.e + " " + r.name + "</span><span>" + (b.n ? b.avg.toFixed(1) + " 秒・" + b.eff + "%" : "—") + "</span></div>";
+    }).join("") + "</div>";
+  });
+  html += '<button class="big" style="max-width:260px;margin:14px 0" type="button">關閉</button>';
+  ov.innerHTML = html; ov.querySelector("button").onclick = function () { ov.remove(); };
+  document.body.appendChild(ov); setTimeout(function () { confetti(award ? 4000 : 2500); }, 700);
 }
 function checkAnnounce() {
   const r = state.round; if (!r) return;
-  const lucky = r.data.lucky || [];
-  if (seenLucky[r.id] === undefined) seenLucky[r.id] = lucky.length;   // 剛打開時，不重播舊的
-  else if (lucky.length > seenLucky[r.id]) { seenLucky[r.id] = lucky.length; showLucky(lucky[lucky.length - 1]); }
-  if (seenAnn[r.id] === undefined) seenAnn[r.id] = !!r.data.announced;
+  if (seenAnn[r.id] === undefined) seenAnn[r.id] = !!r.data.announced;   // 剛打開時，不重播舊的
   else if (r.data.announced && !seenAnn[r.id]) { seenAnn[r.id] = true; showPodium(); }
 }
 
 /* ---------- 畫面：主持台 ---------- */
+function fmtMin(sec) { return String(Math.round(sec / 6) / 10); }
 function renderHost() {
   const ph = phase(), r = state.round, names = { none: "還沒有開始的一輪", lobby: "已開新一輪，等待開賽", countdown: "倒數中", running: "比賽進行中", ended: "比賽已結束" };
-  $("hostState").innerHTML = "目前：" + names[ph] + (r ? "｜比賽時間 " + Math.round(r.data.durationSec / 60) + " 分鐘" : "") + "｜報到 " + state.players.length + " 人" + ((r && r.data.lucky && r.data.lucky.length) ? "｜幸運獎 " + r.data.lucky.map(function (l) { return esc(l.name); }).join("、") : "");
+  $("hostState").innerHTML = "目前：" + names[ph] + (r ? "｜比賽時間 " + fmtMin(r.data.durationSec) + " 分鐘" : "") + "｜報到 " + state.players.length + " 人";
   $("hStart").disabled = ph !== "lobby"; $("hEnd").disabled = ph !== "running";
-  $("hAnn").disabled = !(ph === "ended" && !(r && r.data.announced)); $("hLucky").disabled = !r || !state.players.length;
+  $("hAnn").disabled = !(ph === "ended" && !(r && r.data.announced));
+  const canAdj = !!r && ph !== "ended"; ["dM5", "dM1", "dP1", "dP5", "hApply"].forEach(function (id) { $(id).disabled = !canAdj; });
   renderRoster("hostRoster", true);
 }
 function hostMsg(t, bad) { const m = $("hostMsg"); m.className = "hint " + (bad ? "bad" : "good"); m.textContent = t; }
+function pickedSec() { const c = parseFloat($("durCustom").value); return (c > 0) ? Math.max(1, Math.min(120, c)) * 60 : +$("durSel").value; }
+function setDuration(sec) {
+  const r = state.round; if (!r || phase() === "ended") { hostMsg("目前沒有可調整的一輪。", true); return; }
+  let lo = 60; if (r.data.startAt && nowMs() > r.data.startAt) lo = Math.max(60, Math.ceil((nowMs() - r.data.startAt) / 1000) + 10);
+  const nd = Math.round(Math.max(lo, Math.min(7200, sec)));
+  writeRec(r, { durationSec: nd }, r.status); SND.fx("pick");
+  hostMsg("這一輪的比賽時間已設為 " + fmtMin(nd) + " 分鐘" + (nd !== Math.round(sec) ? "（已自動調整到允許範圍）" : "") + "。");
+}
 function buildHost() {
   $("hNew").onclick = function () {
     state.writeSeq++; state.pending++;
-    dbAdd("round", { durationSec: +$("durSel").value, startAt: null, endedAt: null, announced: false, lucky: [] }, "待開賽", "主持人")
-      .then(function (row) { state.round = row; hostMsg("已開新一輪，請大家報到。"); }).catch(function (e) { hostMsg(e.message, true); })
+    dbAdd("round", { durationSec: pickedSec(), startAt: null, endedAt: null, announced: false }, "待開賽", "主持人")
+      .then(function (row) { state.round = row; hostMsg("已開新一輪（" + fmtMin(row.data.durationSec) + " 分鐘），請大家報到。"); }).catch(function (e) { hostMsg(e.message, true); })
       .then(function () { state.pending--; skey = ""; renderAll(); });
   };
   $("hStart").onclick = function () { writeRec(state.round, { startAt: nowMs() + 6000, endedAt: null }, "進行中"); hostMsg("6 秒後開賽！"); };
   $("hEnd").onclick = function () { writeRec(state.round, { endedAt: nowMs() }, "已結束"); hostMsg("已結束這一輪。"); };
   $("hAnn").onclick = function () { writeRec(state.round, { announced: true }, "已結束"); hostMsg("頒獎中！"); };
-  $("hLucky").onclick = function () {
-    const r = state.round, got = (r.data.lucky || []).map(function (l) { return l.name; });
-    let pool = state.players.filter(function (p) { return got.indexOf(p.data.name) < 0; }); if (!pool.length) pool = state.players;
-    const w = pool[Math.floor(Math.random() * pool.length)], l = { name: w.data.name, team: w.data.team };
-    seenLucky[r.id] = (r.data.lucky || []).length + 1;
-    writeRec(r, { lucky: (r.data.lucky || []).concat([l]) }, r.status); showLucky(l);
-  };
+  $("dM5").onclick = function () { setDuration(state.round ? state.round.data.durationSec - 300 : 0); };
+  $("dM1").onclick = function () { setDuration(state.round ? state.round.data.durationSec - 60 : 0); };
+  $("dP1").onclick = function () { setDuration(state.round ? state.round.data.durationSec + 60 : 0); };
+  $("dP5").onclick = function () { setDuration(state.round ? state.round.data.durationSec + 300 : 0); };
+  $("hApply").onclick = function () { setDuration(pickedSec()); };
   $("hostRoster").onclick = function (e) {
     const a = e.target.closest("[data-del]"); if (!a) return; e.preventDefault();
     const p = state.players.filter(function (x) { return String(x.id) === a.dataset.del; })[0]; if (!p) return;
@@ -1374,15 +1477,11 @@ function touchIcon() {
 
 /* ---------- 音樂與音效（用瀏覽器內建的合成音，不需要音檔） ---------- */
 const SND = (function () {
-  let ctx = null, bgm = null, fx = null, noise = null, timer = null, nextT = 0, step = 0, isTense = false;
+  let ctx = null, bgm = null, fx = null, noise = null, timer = null, nextT = 0, step = 0, isTense = false, lastSw = 0;
   let on = sGet("snd") !== "0";
-  const ROOT = [60, 57, 53, 55];   // 每小節的低音：C、Am、F、G
-  const MEL = [
-    { 0: 76, 2: 79, 4: 76, 6: 72, 8: 74, 10: 76, 12: 74 },
-    { 0: 72, 2: 76, 4: 81, 6: 76, 8: 72, 10: 74, 12: 72 },
-    { 0: 69, 2: 72, 4: 77, 6: 76, 8: 74, 10: 72, 12: 69 },
-    { 0: 71, 2: 74, 4: 79, 6: 77, 8: 76, 10: 74, 12: 72, 14: 79 }
-  ];
+  const CH = [[60, 64, 67, 72], [57, 60, 64, 69], [53, 57, 60, 65], [55, 59, 62, 67]];   // 柔和的 C、Am、F、G 和弦
+  const ARP = [0, 1, 2, 3, 2, 1, 2, 3];
+  const MEL = [{ 0: 76, 6: 79, 10: 76 }, { 0: 72, 6: 76, 12: 74 }, { 0: 77, 6: 76, 10: 72 }, { 0: 74, 6: 71, 10: 79 }];
   const mf = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
   function init() {
     if (ctx) return;
@@ -1390,41 +1489,73 @@ const SND = (function () {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       ctx = new AC();
       const mg = ctx.createGain(); mg.gain.value = 0.9; mg.connect(ctx.destination);
-      bgm = ctx.createGain(); bgm.gain.value = 0.5; bgm.connect(mg);
+      bgm = ctx.createGain(); bgm.gain.value = 0.45; bgm.connect(mg);
       fx = ctx.createGain(); fx.gain.value = 0.9; fx.connect(mg);
-      const len = Math.floor(ctx.sampleRate * 0.2); noise = ctx.createBuffer(1, len, ctx.sampleRate);
+      const len = Math.floor(ctx.sampleRate * 0.6); noise = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     } catch (e) { ctx = null; }
   }
-  function tone(dest, type, f, t, dur, vol, f2) {
+  function tone(dest, type, f, t, dur, vol, f2, att) {
+    att = att || 0.012;
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05);
   }
-  function hat(t, vol) {
-    const s = ctx.createBufferSource(); s.buffer = noise; const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 6000;
-    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-    s.connect(hp); hp.connect(g); g.connect(bgm); s.start(t); s.stop(t + 0.08);
+  function nz(t, dur, f1, f2, vol, q) {   // 濾過的雜訊（水聲、風聲、紙聲）
+    const s = ctx.createBufferSource(); s.buffer = noise; const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = q || 1.2;
+    bp.frequency.setValueAtTime(f1, t); if (f2) bp.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.02, dur / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(bp); bp.connect(g); g.connect(fx); s.start(t, Math.random() * 0.3); s.stop(t + dur + 0.05);
   }
   function playStep(s, t) {
-    const bar = s >> 4, p = s & 15;
-    if (p % 4 === 0) { const root = ROOT[bar]; tone(bgm, "triangle", mf((p / 4) % 2 ? root + 7 : root), t, 0.18, 0.3); }
-    if (p === 0 || p === 8) tone(bgm, "sine", 140, t, 0.12, 0.5, 45);
-    if (p % 2 === 0) hat(t, p % 4 === 2 ? 0.12 : 0.06);
-    const n = MEL[bar][p];
-    if (n) { tone(bgm, "square", mf(n), t, 0.16, 0.07); tone(bgm, "triangle", mf(n + 12), t, 0.12, 0.05); }
-    if (bar === 3 && p === 14) tone(bgm, "sine", 300, t, 0.25, 0.18, 900);   // 卡通「咚～」
+    const bar = s >> 4, p = s & 15, ch = CH[bar];
+    if (p === 0) { ch.slice(0, 3).forEach(function (m) { tone(bgm, "sine", mf(m - 12), t, 3.2, 0.03, null, 0.5); }); tone(bgm, "sine", mf(ch[0] - 24), t, 1.4, 0.1, null, 0.05); }
+    if (p === 8) tone(bgm, "sine", mf(ch[0] - 17), t, 0.9, 0.07, null, 0.04);
+    if (p % 2 === 0) { const m = ch[ARP[(p / 2) % 8]]; tone(bgm, "sine", mf(m), t, 0.55, 0.07); tone(bgm, "sine", mf(m + 12), t, 0.25, 0.025); }
+    const n = MEL[bar][p]; if (n) tone(bgm, "triangle", mf(n), t, 0.9, 0.05, null, 0.03);
   }
   function sched() {
     if (!ctx || !on) return;
-    const sd = 60 / (isTense ? 162 : 132) / 4;
+    const sd = 60 / (isTense ? 100 : 80) / 4;
     if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.05;
     while (nextT < ctx.currentTime + 0.3) { playStep(step, nextT); nextT += sd; step = (step + 1) % 64; }
   }
   function run() { if (!ctx || !on) return; try { ctx.resume(); } catch (e) {} if (!timer) { nextT = ctx.currentTime + 0.1; timer = setInterval(sched, 80); } }
   function ready() { return !!ctx && on && ctx.state === "running"; }
   function paint() { const b = $("sndBtn"); if (b) { b.textContent = on ? "🔊" : "🔇"; b.title = on ? "關閉音樂與音效" : "開啟音樂與音效"; } }
+  /* 動作音效 */
+  function fx1(name, a) {
+    if (!ready()) return;
+    const t = ctx.currentTime + 0.01, T = function (type, f, dt, dur, vol, f2) { tone(fx, type, f, t + dt, dur, vol, f2); };
+    switch (name) {
+      case "tap": T("sine", 740, 0, 0.06, 0.1); break;
+      case "pick": T("sine", 520, 0, 0.08, 0.14); T("sine", 780, 0.05, 0.08, 0.1); break;
+      case "good": T("sine", 784, 0, 0.16, 0.26); T("sine", 1047, 0.1, 0.26, 0.26); break;
+      case "bad": T("triangle", 220, 0, 0.24, 0.28, 150); break;
+      case "pour": for (let i = 0; i < 4; i++) T("sine", 420 - i * 30 + Math.random() * 40, i * 0.07, 0.12, 0.14, 200); nz(t, 0.28, 900, 500, 0.08); break;
+      case "plop": T("sine", 330, 0, 0.12, 0.25, 120); break;
+      case "ice": T("triangle", 2200, 0, 0.06, 0.1); T("triangle", 2900, 0.05, 0.05, 0.08); break;
+      case "whoosh": nz(t, 0.3, 400, 2400, 0.12); break;
+      case "swish": { const n = performance.now(); if (n - lastSw < 150) return; lastSw = n; nz(t, 0.12, 900 + Math.random() * 600, 2500, 0.07); break; }
+      case "shake": for (let i = 0; i < 4; i++) nz(t + i * 0.05, 0.05, 3200, 0, 0.08); T("sine", a > 0.8 ? 1319 : (a > 0.5 ? 988 : 392), 0.12, 0.26, 0.2); break;
+      case "mark1": T("sine", 880, 0, 0.08, 0.16); T("sine", 1175, 0.06, 0.1, 0.14); break;
+      case "mark0": T("triangle", 300, 0, 0.12, 0.2, 220); break;
+      case "scan": nz(t, 1.2, 600, 3000, 0.07, 3); break;
+      case "stamp": T("sine", 150, 0, 0.28, 0.45, 50); nz(t, 0.08, 1500, 0, 0.1); break;
+      case "pass": [523, 659, 784, 1047].forEach(function (f, i) { T("sine", f, i * 0.09, 0.25, 0.2); }); break;
+      case "fail": [392, 330, 262].forEach(function (f, i) { T("triangle", f, i * 0.13, 0.3, 0.22); }); break;
+      case "box": T("sine", 170, 0, 0.14, 0.3, 90); break;
+      case "paper": nz(t, 0.14, 2500, 1500, 0.08); break;
+      case "tape": nz(t, 0.5, 3000, 900, 0.1, 2); break;
+      case "truck": T("triangle", 330, 0, 0.25, 0.22); T("triangle", 415, 0.02, 0.25, 0.18); T("triangle", 330, 0.4, 0.3, 0.22); T("triangle", 415, 0.42, 0.3, 0.18); nz(t + 0.7, 0.5, 300, 1500, 0.08); break;
+      case "trash": nz(t, 0.15, 500, 0, 0.14); T("triangle", 180, 0, 0.12, 0.14, 90); break;
+      case "fanfare": [523, 659, 784, 1047, 784, 1047, 1319].forEach(function (f, i) { T("triangle", f, i * 0.1, 0.3, 0.22); }); break;
+      case "newjob": T("sine", 1047, 0, 0.4, 0.18); T("sine", 1319, 0.12, 0.5, 0.16); break;
+      case "count": T("sine", 660, 0, 0.18, 0.28); break;
+      case "go": T("sine", 880, 0, 0.12, 0.28); T("sine", 1320, 0.1, 0.4, 0.28); break;
+    }
+  }
   const api = {
     start: function () { init(); run(); },
     toggle: function () {
@@ -1433,6 +1564,7 @@ const SND = (function () {
       paint(); toast(on ? "🔊 音樂與音效已開啟" : "🔇 已靜音");
     },
     paint: paint,
+    fx: function (n, a) { try { fx1(n, a); } catch (e) {} },
     tense: function (v) { isTense = v; document.body.classList.toggle("tense", v); },
     tick: function (n) {
       if (!ready()) return; const t = ctx.currentTime + 0.02;
@@ -1462,14 +1594,17 @@ function audioTick(ph, r) {
     SND.tense(left <= 30 && left > 0);
     if (lastLeft !== null && left < lastLeft && lastLeft - left <= 2) {
       for (let n = lastLeft - 1; n >= left; n--) {
-        if (n === 60) { SND.alarm60(); toast("⏰ 剩 1 分鐘！", "bad"); }
-        else if (n === 30) { SND.alarm30(); toast("🚨 剩 30 秒！衝啊！", "bad"); }
+        if (n === 60) { SND.alarm60(); toast("⏰ 剩 1 分鐘！", "bad", true); }
+        else if (n === 30) { SND.alarm30(); toast("🚨 剩 30 秒！衝啊！", "bad", true); }
         else if (n < 30 && n >= 1) SND.tick(n);
       }
     }
     lastLeft = left;
   } else {
-    if (prevPh === "running" && ph === "ended" && lastLeft !== null) { SND.buzzer(); toast("🏁 時間到！"); }
+    if (prevPh === "running" && ph === "ended" && lastLeft !== null) {
+      SND.buzzer(); toast("🏁 時間到！", null);
+      const rid = r && r.id; if (rid !== undefined && !seenVip[rid]) { seenVip[rid] = true; setTimeout(function () { if (phase() === "ended") showVip(false); }, 1800); }
+    }
     lastLeft = null; SND.tense(false);
   }
   prevPh = ph;
@@ -1483,6 +1618,7 @@ function start() {
   $("nJoin").onclick = function () { setView("join"); }; $("nStation").onclick = function () { setView("station"); };
   $("nLine").onclick = function () { setView("line"); }; $("nHost").onclick = function () { setView("host"); };
   SND.paint(); $("sndBtn").onclick = SND.toggle;
+  document.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("button,.dcard,.carton,.pick,.bwrap,.slot,.ing") && !e.target.closest("#sndBtn")) SND.fx("tap"); });
   ["pointerdown", "touchend", "click"].forEach(function (ev) { document.addEventListener(ev, SND.start); });
   $("qrBtn").onclick = showQr; $("qrClose").onclick = function () { $("qrBox").style.display = "none"; };
   
