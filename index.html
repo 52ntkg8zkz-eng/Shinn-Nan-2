@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* ============ 自動換新版（獨立一段，放在最前面；其他程式出錯它也會跑） ============ */
-const APP_VERSION = "4";
+const APP_VERSION = "5";
 (function () {
   try {
     if (!/^https?:$/.test(location.protocol)) return;   // 本機檔案不檢查
@@ -313,6 +313,10 @@ button.big:not(:disabled){animation:glow 2.2s ease-in-out infinite}
 .flow .fs small{font-size:11px;font-weight:800}
 .flow .fs.on{opacity:1;background:#fff0e6;box-shadow:0 0 0 3px var(--pri);animation:pulse .8s infinite alternate}
 .flow .fa{font-style:normal;color:#b9a58f;animation:floaty 1.4s ease-in-out infinite}
+.snd{position:fixed;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:12;width:48px;height:48px;border-radius:50%;border:0;background:#fff;font-size:24px;box-shadow:0 4px 12px #0003}
+.snd:active{transform:scale(.9)}
+body.tense:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 70px 10px #e5383b99;animation:tenseP 1s ease-in-out infinite}
+@keyframes tenseP{50%{opacity:.3}}
 </style>
 </head>
 <body>
@@ -373,6 +377,7 @@ button.big:not(:disabled){animation:glow 2.2s ease-in-out infinite}
   </section>
 </main>
 
+<button id="sndBtn" class="snd" type="button">🔊</button>
 <nav>
   <button id="nJoin" type="button" class="on"><i>🪪</i>報到</button>
   <button id="nStation" type="button"><i>🧑‍🏭</i>我的工站</button>
@@ -411,7 +416,9 @@ const ING = {
   pearl: { n: "珍珠", c: "#3a2a22", e: "⚫" }, ice: { n: "冰塊", c: "#cdeefb", e: "🧊" },
   fruit: { n: "芒果汁", c: "#ffb42b", e: "🥭" }, soda: { n: "氣泡水", c: "#bfe9ee", e: "🫧" },
   aloe: { n: "蘆薈粒", c: "#b7e4a0", e: "🌿" }, pop: { n: "爆珠", c: "#ff7aa2", e: "🔮" },
-  powder: { n: "電解質粉", c: "#f3f4c8", e: "⚡" }, water: { n: "純水", c: "#d6f0ff", e: "💧" }
+  powder: { n: "電解質粉", c: "#f3f4c8", e: "⚡" }, water: { n: "純水", c: "#d6f0ff", e: "💧" },
+  energy: { n: "能量濃縮液", c: "#7ee05a", e: "🔋" }, protein: { n: "乳清蛋白粉", c: "#efe2c8", e: "💪" },
+  mangosteen: { n: "山竹汁", c: "#9b4f8f", e: "🍇" }, herb: { n: "草本萃取", c: "#5a8f4a", e: "🌱" }
 };
 /* 每一組都可能調到這 5 種飲料；rec 的順序就是調飲站的加料順序 */
 const DRINKS = [
@@ -419,7 +426,10 @@ const DRINKS = [
   { n: "氣泡調飲", nick: "氣泡調", e: "🫧", c: "#c8ea5a", rec: { soda: 3, lemon: 1, syrup: 1, ice: 1 }, brix: [9, 1], ml: [420, 10], ph: [3.2, 0.3] },
   { n: "蘆薈飲", nick: "蘆薈", e: "🌿", c: "#9fd88a", rec: { tea: 2, aloe: 2, syrup: 1, ice: 1 }, brix: [6, 1], ml: [380, 10], ph: [5.2, 0.4] },
   { n: "爆珠果茶", nick: "爆珠茶", e: "🍓", c: "#ff8a5b", rec: { tea: 2, fruit: 2, pop: 2, ice: 1 }, brix: [9, 1], ml: [400, 10], ph: [3.9, 0.3] },
-  { n: "電解質粉包", nick: "電解粉", e: "⚡", c: "#cfe8f7", rec: { water: 3, powder: 2, lemon: 1, ice: 1 }, brix: [3, 1], ml: [500, 10], ph: [5.4, 0.4] }
+  { n: "電解質粉包", nick: "電解粉", e: "⚡", c: "#cfe8f7", rec: { water: 3, powder: 2, lemon: 1, ice: 1 }, brix: [3, 1], ml: [500, 10], ph: [5.4, 0.4] },
+  { n: "能量飲料", nick: "能量飲", e: "🔋", c: "#8ee86a", rec: { soda: 2, energy: 2, lemon: 1, ice: 1 }, brix: [10, 1], ml: [350, 10], ph: [3.4, 0.3] },
+  { n: "高蛋白飲料", nick: "高蛋白", e: "💪", c: "#eadbbd", rec: { milk: 3, protein: 2, syrup: 1, ice: 1 }, brix: [6, 1], ml: [400, 10], ph: [6.6, 0.3] },
+  { n: "山竹草本飲", nick: "山竹草本", e: "🍇", c: "#b0609f", rec: { herb: 2, mangosteen: 2, syrup: 1, ice: 1 }, brix: [8, 1], ml: [380, 10], ph: [4.2, 0.4] }
 ];
 const CUSTOMERS = ["晴天商行", "海風咖啡", "小雨便利店", "山頂民宿", "星河書店", "暖陽早餐", "轉角花店", "月光餐酒館", "雲朵烘焙", "北風健身房"];
 /* ============ 設定區結束 ============ */
@@ -714,6 +724,7 @@ function tick() {
   } else if (ph === "running" && lastCd !== null && nowMs() - r.data.startAt < 900) {
     if (lastCd !== 0) { lastCd = 0; cd.className = "go"; cd.style.display = "flex"; cd.innerHTML = "<span>GO!</span>"; }
   } else if (lastCd !== null && ph !== "countdown") { lastCd = null; cd.style.display = "none"; }
+  audioTick(ph, r);
   renderStation();
   if (state.view === "line") renderLine();
 }
@@ -836,9 +847,9 @@ const GUIDE = {
   },
   rules: {
     short: "每組最多 10 人、每個職位最多 2 人；接力做飲料比總分。",
-    steps: ["第 1～4 組可以直接選擇加入，每組最多 10 人；每組每個職位最多 2 人。", "一張訂單依序經過：接單 → 備料 → 調飲 → 品檢 → 包裝出貨，做完才換下一張。", "每組可能做的飲料：珍珠奶茶、氣泡調飲、蘆薈飲、爆珠果茶、電解質粉包。", "主持人開賽後倒數 3 秒開始，時間到比賽結束，由主持人宣布冠軍。"],
+    steps: ["第 1～4 組可以直接選擇加入，每組最多 10 人；每組每個職位最多 2 人。", "一張訂單依序經過：接單 → 備料 → 調飲 → 品檢 → 包裝出貨，做完才換下一張。", "每組可能做的飲料：珍珠奶茶、氣泡調飲、蘆薈飲、爆珠果茶、電解質粉包、能量飲料、高蛋白飲料、山竹草本飲。", "主持人開賽後倒數 3 秒開始，時間到比賽結束，由主持人宣布冠軍。"],
     score: ["每張訂單基本 50 分 + 每杯 30 分，各站失誤會扣分（單張最低 10 分）。", "退回 -10、接單／派單錯 -3、調飲順序錯 -2、品檢標錯 -4、出貨檢查沒過 -5。", "排名看總分，同分比完成杯數。"],
-    tips: ["人不夠時可選「兼任全部」。", "卡關的工站在「工廠總覽」會閃紅燈，快去支援。"]
+    tips: ["人不夠時可選「兼任全部」。", "卡關的工站在「工廠總覽」會閃紅燈，快去支援。", "右下角 🔊 可開關背景音樂與音效；最後 1 分鐘、30 秒全員同步倒數提示。"]
   }
 };
 let guideRole = "order";
@@ -1361,6 +1372,109 @@ function touchIcon() {
   } catch (e) {}
 }
 
+/* ---------- 音樂與音效（用瀏覽器內建的合成音，不需要音檔） ---------- */
+const SND = (function () {
+  let ctx = null, bgm = null, fx = null, noise = null, timer = null, nextT = 0, step = 0, isTense = false;
+  let on = sGet("snd") !== "0";
+  const ROOT = [60, 57, 53, 55];   // 每小節的低音：C、Am、F、G
+  const MEL = [
+    { 0: 76, 2: 79, 4: 76, 6: 72, 8: 74, 10: 76, 12: 74 },
+    { 0: 72, 2: 76, 4: 81, 6: 76, 8: 72, 10: 74, 12: 72 },
+    { 0: 69, 2: 72, 4: 77, 6: 76, 8: 74, 10: 72, 12: 69 },
+    { 0: 71, 2: 74, 4: 79, 6: 77, 8: 76, 10: 74, 12: 72, 14: 79 }
+  ];
+  const mf = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
+  function init() {
+    if (ctx) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      ctx = new AC();
+      const mg = ctx.createGain(); mg.gain.value = 0.9; mg.connect(ctx.destination);
+      bgm = ctx.createGain(); bgm.gain.value = 0.5; bgm.connect(mg);
+      fx = ctx.createGain(); fx.gain.value = 0.9; fx.connect(mg);
+      const len = Math.floor(ctx.sampleRate * 0.2); noise = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    } catch (e) { ctx = null; }
+  }
+  function tone(dest, type, f, t, dur, vol, f2) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function hat(t, vol) {
+    const s = ctx.createBufferSource(); s.buffer = noise; const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 6000;
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    s.connect(hp); hp.connect(g); g.connect(bgm); s.start(t); s.stop(t + 0.08);
+  }
+  function playStep(s, t) {
+    const bar = s >> 4, p = s & 15;
+    if (p % 4 === 0) { const root = ROOT[bar]; tone(bgm, "triangle", mf((p / 4) % 2 ? root + 7 : root), t, 0.18, 0.3); }
+    if (p === 0 || p === 8) tone(bgm, "sine", 140, t, 0.12, 0.5, 45);
+    if (p % 2 === 0) hat(t, p % 4 === 2 ? 0.12 : 0.06);
+    const n = MEL[bar][p];
+    if (n) { tone(bgm, "square", mf(n), t, 0.16, 0.07); tone(bgm, "triangle", mf(n + 12), t, 0.12, 0.05); }
+    if (bar === 3 && p === 14) tone(bgm, "sine", 300, t, 0.25, 0.18, 900);   // 卡通「咚～」
+  }
+  function sched() {
+    if (!ctx || !on) return;
+    const sd = 60 / (isTense ? 162 : 132) / 4;
+    if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.05;
+    while (nextT < ctx.currentTime + 0.3) { playStep(step, nextT); nextT += sd; step = (step + 1) % 64; }
+  }
+  function run() { if (!ctx || !on) return; try { ctx.resume(); } catch (e) {} if (!timer) { nextT = ctx.currentTime + 0.1; timer = setInterval(sched, 80); } }
+  function ready() { return !!ctx && on && ctx.state === "running"; }
+  function paint() { const b = $("sndBtn"); if (b) { b.textContent = on ? "🔊" : "🔇"; b.title = on ? "關閉音樂與音效" : "開啟音樂與音效"; } }
+  const api = {
+    start: function () { init(); run(); },
+    toggle: function () {
+      init(); on = !on; sSet("snd", on ? "1" : "0");
+      if (on) run(); else { if (timer) { clearInterval(timer); timer = null; } try { ctx && ctx.suspend(); } catch (e) {} }
+      paint(); toast(on ? "🔊 音樂與音效已開啟" : "🔇 已靜音");
+    },
+    paint: paint,
+    tense: function (v) { isTense = v; document.body.classList.toggle("tense", v); },
+    tick: function (n) {
+      if (!ready()) return; const t = ctx.currentTime + 0.02;
+      if (n > 10) tone(fx, "square", 1000, t, 0.07, 0.22);
+      else { tone(fx, "square", 1500, t, 0.09, 0.3); if (n <= 5) tone(fx, "square", 2000, t + 0.12, 0.08, 0.3); }
+    },
+    alarm60: function () {
+      if (!ready()) return; const t = ctx.currentTime + 0.02;
+      [880, 1175, 880, 1175].forEach(function (f, i) { tone(fx, "sine", f, t + i * 0.16, 0.22, 0.5); tone(fx, "triangle", f * 2, t + i * 0.16, 0.18, 0.15); });
+    },
+    alarm30: function () {
+      if (!ready()) return; const t = ctx.currentTime + 0.02;
+      for (let i = 0; i < 4; i++) tone(fx, "square", i % 2 ? 660 : 880, t + i * 0.2, 0.18, 0.28);
+    },
+    buzzer: function () {
+      if (!ready()) return; const t = ctx.currentTime + 0.02;
+      tone(fx, "sawtooth", 220, t, 0.9, 0.4, 110); tone(fx, "square", 440, t + 0.05, 0.6, 0.15, 220);
+    }
+  };
+  return api;
+})();
+let lastLeft = null, prevPh = null;
+function audioTick(ph, r) {
+  if (ph === "running") {
+    const end = r.data.endedAt ? Math.min(r.data.endedAt, r.data.startAt + r.data.durationSec * 1000) : r.data.startAt + r.data.durationSec * 1000;
+    const left = Math.ceil((end - nowMs()) / 1000);
+    SND.tense(left <= 30 && left > 0);
+    if (lastLeft !== null && left < lastLeft && lastLeft - left <= 2) {
+      for (let n = lastLeft - 1; n >= left; n--) {
+        if (n === 60) { SND.alarm60(); toast("⏰ 剩 1 分鐘！", "bad"); }
+        else if (n === 30) { SND.alarm30(); toast("🚨 剩 30 秒！衝啊！", "bad"); }
+        else if (n < 30 && n >= 1) SND.tick(n);
+      }
+    }
+    lastLeft = left;
+  } else {
+    if (prevPh === "running" && ph === "ended" && lastLeft !== null) { SND.buzzer(); toast("🏁 時間到！"); }
+    lastLeft = null; SND.tense(false);
+  }
+  prevPh = ph;
+}
+
 /* ---------- 啟動 ---------- */
 function start() {
   try { state.me = JSON.parse(sGet(MEKEY) || "null"); } catch (e) { state.me = null; }
@@ -1368,6 +1482,8 @@ function start() {
   $("joinBtn").onclick = join;
   $("nJoin").onclick = function () { setView("join"); }; $("nStation").onclick = function () { setView("station"); };
   $("nLine").onclick = function () { setView("line"); }; $("nHost").onclick = function () { setView("host"); };
+  SND.paint(); $("sndBtn").onclick = SND.toggle;
+  ["pointerdown", "touchend", "click"].forEach(function (ev) { document.addEventListener(ev, SND.start); });
   $("qrBtn").onclick = showQr; $("qrClose").onclick = function () { $("qrBox").style.display = "none"; };
   
   const p = SUPPORTS_HTTP ? fetch("config.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) {
